@@ -1,8 +1,8 @@
 # terraform/
 
-AWS copy of the Docker scaling graph. Two environments, one shape.
+AWS copy of the Docker-sandboxed scaling graph. Two environments, one shape.
 
-Docker proves the shape. This directory sizes it to the published SLOs.
+Docker sandboxes the shape locally. This directory sizes that same shape to the published SLOs.
 
 ## Shared shape
 
@@ -84,7 +84,7 @@ A high cache hit rate is an SLO dependency, not an optional extra. Alarms should
 
 - **Do not apply `long-term/`** without an explicit decision. Five large replicas + Redis cluster is expensive.
 - `short-term/` is still paid RDS. Expect tens of dollars per day if left up, not free tier.
-- Default story for the class: Terraform is the scaling spec; Docker is what actually runs. Apply only if a demo on AWS is required.
+- Default story for the class: Terraform is the sized scaling spec; Docker is the sandbox of the shape. Apply only if a demo on AWS is required.
 
 ## Mapping back to Docker
 

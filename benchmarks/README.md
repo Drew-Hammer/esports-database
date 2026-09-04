@@ -1,8 +1,10 @@
 # benchmarks/
 
-Proof that the SLOs are real. Schema and Terraform do not count as meeting 10k or 100k QPS until this directory says pass or fail.
+Proof that the SLOs are real. Schema and Terraform do not count as meeting 10k or 100k QPS until **sysbench** in this directory says pass or fail.
 
-Docker is for topology. These tests are for numbers. Run them against ProxySQL locally (correctness + small load) and against RDS Proxy if an AWS environment is applied (SLO pass/fail).
+The load tool is **sysbench**. Custom Lua (or sysbench OLTP scripts pointed at this schema) drive the 10:1 read/write mix. Do not substitute mysqlslap or an ad-hoc client for the official SLO runs.
+
+Docker sandboxes the shape — run sysbench there to confirm the graph (writes to primary, reads to replicas, proxy up). SLO pass/fail is against Terraform-sized AWS when that environment is applied.
 
 ## Targets
 
@@ -19,13 +21,13 @@ Latency is measured at the **client**: time from sending the query (or cache loo
 
 | File | Contents |
 |---|---|
-| `README` run notes | How to point at Docker vs AWS endpoints |
-| `read_mix.sql` | Weighted read queries (views + point lookups) |
-| `write_mix.sql` | Inserts into `MATCH` / stats (and required parents) |
-| `load.sh` or equivalent | Driver: concurrency, duration, target QPS, cache on/off |
+| `esports_oltp.lua` | sysbench script: weighted read mix + match/stats writes |
+| `run_short_term.sh` | sysbench invocation for the 10k / 1k / 1,000-user gate |
+| `run_long_term.sh` | sysbench invocation for the 100k / 10k / 10,000-user gate |
+| `run_sandbox.sh` | Low-QPS sysbench against the Docker sandbox (shape check only) |
 | `expected.json` | Numeric SLO gates per tier |
 
-Tool choice at implement time: `sysbench`, `mysqlslap`, or a small scripted client. Requirement is reproducible QPS + percentile latency, not a particular brand.
+sysbench reports average and percentile latency and QPS. Those are the numbers that pass or fail a tier. Cache-on vs cache-off is a harness wrapper around the same Lua (Redis lookup before MySQL on the read path, or skip Redis).
 
 ## Traffic mix
 
@@ -40,7 +42,7 @@ Approximate production shape (adjust once a title is chosen):
 | 10% | Ad-hoc miss: filter matches by tournament + date | no |
 | 5% | Write: new match + team stats + player stats | n/a |
 
-Reads : writes in the driver must stay **10 : 1**.
+Reads : writes in the sysbench script must stay **10 : 1** (for example `sysbench ... --rate=` plus a 10:1 event mix inside the Lua).
 
 Two required modes:
 
@@ -51,11 +53,11 @@ Two required modes:
 
 | Environment | What you can claim |
 |---|---|
-| Docker miniature | Topology works; maybe a few hundred QPS. **Not** an SLO pass. |
-| Terraform short-term | Official short-term pass/fail |
-| Terraform long-term | Official long-term pass/fail |
+| Docker sandbox | Shape works; sysbench can connect and route. **Not** an SLO pass. |
+| Terraform short-term | Official short-term pass/fail (sysbench) |
+| Terraform long-term | Official long-term pass/fail (sysbench) |
 
-If AWS is never applied, the writeup must say: SLOs are designed and sized; they were not load-tested at full QPS. Do not imply Docker proved 100k reads/s.
+If AWS is never applied, the writeup must say: SLOs are designed and sized; they were not load-tested at full QPS. Do not imply the Docker sandbox proved 100k reads/s.
 
 ## Pass / fail
 
@@ -73,6 +75,6 @@ A single warm query is not a pass.
 
 ## Out of scope
 
-- UI dashboards beyond whatever the chosen load tool prints
+- A different load tool than sysbench for official runs
 - Testing an application (there isn’t one)
 - Chaos / AZ-failure drills (nice later, not required for the spec)

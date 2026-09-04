@@ -1,8 +1,10 @@
 # docker/
 
-Local, miniature copy of the production scaling topology. Purpose is to **spin up the MySQL server and the scale graph**, not to hit 100k QPS on a laptop.
+**Sandbox of the scaling topology (the shape).** Same graph as Terraform — one writer, N readers, a proxy, a cache — isolated in local containers so the shape can be run, inspected, and pointed at by sysbench without AWS.
 
-If Terraform says “one writer, N readers, a proxy, a cache,” this directory runs that same sentence with small containers.
+This directory does not exist to hit 10k or 100k QPS on a laptop. It exists so the production topology can be developed and demonstrated in a box.
+
+If Terraform says “one writer, N readers, a proxy, a cache,” this directory sandboxes that sentence.
 
 ## Topology
 
@@ -53,7 +55,7 @@ Compose project name: `esports`.
 - Binary logging on, `gtid_mode=ON`, `enforce_gtid_consistency=ON`
 - Database `esports` created on first start
 - SQL from `../sql/` applied in numeric order after the server is ready
-- Exposed on host `3306` for Workbench / debugging (benchmarks should use ProxySQL)
+- Exposed on host `3306` for Workbench / debugging (sysbench should use ProxySQL)
 
 ### mysql-replica-N
 
@@ -77,9 +79,9 @@ Compose project name: `esports`.
 - Image: `redis:7`
 - No persistence required locally (`--save ''`)
 - This container is the ElastiCache stand-in
-- Used by benchmarks to show cache-hit vs cache-miss latency, not by MySQL itself
+- Used by the sysbench harness to show cache-hit vs cache-miss latency, not by MySQL itself
 
-MySQL does not talk to Redis. The cache sits beside the database. Benchmarks (and a future client) check Redis first, then miss to ProxySQL.
+MySQL does not talk to Redis. The cache sits beside the database. The benchmark harness checks Redis first, then misses to ProxySQL.
 
 ## Resource envelope (laptop, not SLOs)
 
@@ -92,7 +94,7 @@ These are **fit-on-a-machine** limits. They do not claim short-term or long-term
 | proxysql | 0.5 CPU, 256 MB |
 | redis | 0.5 CPU, 256 MB |
 
-Do not put SLO pass/fail on Docker. Put topology correctness on Docker: writes land on the primary, reads can be served from replicas, proxy multiplexes connections, Redis is reachable.
+Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: writes land on the primary, reads can be served from replicas, proxy multiplexes connections, Redis is reachable. sysbench may run here to confirm the graph, not to certify QPS.
 
 ## Startup sequence (when implemented)
 
@@ -101,7 +103,7 @@ Do not put SLO pass/fail on Docker. Put topology correctness on Docker: writes l
 3. Replicas connect and catch up
 4. ProxySQL discovers backends and marks them `ONLINE`
 5. Redis accepts connections
-6. `benchmarks/` may run against `localhost:6033` (MySQL via proxy) and `localhost:6379`
+6. sysbench (see `benchmarks/`) may run against `localhost:6033` (MySQL via proxy) and `localhost:6379`
 
 ## Mapping to Terraform
 
