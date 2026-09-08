@@ -103,7 +103,7 @@ If a benchmark query uses a filter that is not in this list, add an index rather
 | `v_team_form` | last N matches for a team | `team:{id}:form` |
 | `v_match_scoreboard` | players + teams for one match | `match:{id}:scoreboard` |
 
-Views are read models. They are not write targets. Benchmarks hit the views (or the SQL behind them) to represent a cache miss.
+Views are read models. They are not write targets. sysbench hits them as SQL. bench-app hits them on a Redis miss.
 
 ## Seed requirements
 

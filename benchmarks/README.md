@@ -1,80 +1,81 @@
 # benchmarks/
 
-Proof that the SLOs are real. Schema and Terraform do not count as meeting 10k or 100k QPS until **sysbench** in this directory says pass or fail.
+Two SLO claims, two clients. Schema and Terraform do not count as a pass until the matching client says so.
 
-The load tool is **sysbench**. Custom Lua (or sysbench OLTP scripts pointed at this schema) drive the 10:1 read/write mix. Do not substitute mysqlslap or an ad-hoc client for the official SLO runs.
+| Claim | Directory | Client | Speaks | Redis |
+|---|---|---|---|---|
+| DB + proxy capacity | `sysbench/` | sysbench | MySQL protocol | never |
+| Cache-assisted latency | `bench-app/` | k6 → Go harness | HTTP | yes (cache-aside) |
 
-Docker sandboxes the shape — run sysbench there to confirm the graph (writes to primary, reads to replicas, proxy up). SLO pass/fail is against Terraform-sized AWS when that environment is applied.
+sysbench cannot prove the latency SLOs. Those numbers assume a cache hit path that sysbench cannot take. k6 cannot prove raw MySQL capacity. It never opens a SQL connection.
+
+Docker is a sandbox of the shape. Official pass/fail is against Terraform-sized AWS when that environment is applied. A sandbox run only shows that each client can connect and that traffic routes correctly.
 
 ## Targets
 
-Use the same table as the root README.
+Same table as the root README.
 
 | Tier | Read/s | Write/s | Avg | P95 | Concurrent |
 |---|---|---|---|---|---|
 | Short-term | 10,000 | 1,000 | < 25 ms | < 40 ms | 1,000 |
 | Long-term | 100,000 | 10,000 | < 10 ms | < 25 ms | 10,000 |
 
-Latency is measured at the **client**: time from sending the query (or cache lookup) to receiving the last byte of the result. Include proxy and cache hops. Do not measure only `query_time` inside MySQL.
+Which client owns which number:
 
-## Planned files (not created yet)
+- **Throughput + concurrency (DB tier):** sysbench against ProxySQL. Latency on this path is diagnostic, not the 10 ms / 25 ms gate.
+- **Average / P95 latency (cache tier):** k6 against bench-app. This is the only path allowed to claim those latency SLOs.
+- **10:1 read/write mix:** both clients use the same weights (see below).
 
-| File | Contents |
-|---|---|
-| `esports_oltp.lua` | sysbench script: weighted read mix + match/stats writes |
-| `run_short_term.sh` | sysbench invocation for the 10k / 1k / 1,000-user gate |
-| `run_long_term.sh` | sysbench invocation for the 100k / 10k / 10,000-user gate |
-| `run_sandbox.sh` | Low-QPS sysbench against the Docker sandbox (shape check only) |
-| `expected.json` | Numeric SLO gates per tier |
+Latency is measured at the **client** (sysbench or k6), end to end, not as MySQL `query_time` alone.
 
-sysbench reports average and percentile latency and QPS. Those are the numbers that pass or fail a tier. Cache-on vs cache-off is a harness wrapper around the same Lua (Redis lookup before MySQL on the read path, or skip Redis).
+## Shared traffic mix
 
-## Traffic mix
-
-Approximate production shape (adjust once a title is chosen):
-
-| Weight | Operation | Cache |
+| Weight | Operation | Cached in bench-app |
 |---|---|---|
 | 40% | Match scoreboard by `match_id` | yes |
 | 20% | Tournament standings | yes |
 | 15% | Player season averages | yes |
 | 10% | Team recent form | yes |
-| 10% | Ad-hoc miss: filter matches by tournament + date | no |
-| 5% | Write: new match + team stats + player stats | n/a |
+| 10% | Filter matches by tournament + date | no (forced miss) |
+| 5% | Write: new match + team/player stats | n/a (write + `DEL` keys) |
 
-Reads : writes in the sysbench script must stay **10 : 1** (for example `sysbench ... --rate=` plus a 10:1 event mix inside the Lua).
-
-Two required modes:
-
-1. **Cache on** — the SLO mode. Hits Redis first.
-2. **Cache off** — diagnostic. Shows what MySQL + replicas alone can do. Not required to pass long-term average < 10 ms.
+Reads : writes stay **10 : 1**.
 
 ## What to run where
 
-| Environment | What you can claim |
-|---|---|
-| Docker sandbox | Shape works; sysbench can connect and route. **Not** an SLO pass. |
-| Terraform short-term | Official short-term pass/fail (sysbench) |
-| Terraform long-term | Official long-term pass/fail (sysbench) |
+| Environment | sysbench | k6 → bench-app |
+|---|---|---|
+| Docker sandbox | Shape: writes to primary, reads to replicas | Shape: Redis hit/miss + invalidation |
+| Terraform short-term | Official DB-tier pass/fail | Official cache-tier pass/fail |
+| Terraform long-term | Official DB-tier pass/fail | Official cache-tier pass/fail |
 
-If AWS is never applied, the writeup must say: SLOs are designed and sized; they were not load-tested at full QPS. Do not imply the Docker sandbox proved 100k reads/s.
+If AWS is never applied: say the SLOs are designed and sized, not load-tested at full QPS. Do not imply Docker proved 100k reads/s.
 
-## Pass / fail
+## Pass / fail (per claim)
 
-A tier **passes** only if, over a sustained run (≥ 10 minutes, after warmup):
+A claim **passes** only over a sustained run (≥ 10 minutes, after warmup):
+
+**sysbench (DB tier)**
+
+- achieved read QPS ≥ target
+- achieved write QPS ≥ target
+- concurrent clients ≥ target without connection errors
+- replica lag inside the environment alarm (2 s short-term, 1 s long-term)
+- zero write-on-replica events
+
+**k6 → bench-app (cache tier)**
 
 - achieved read QPS ≥ target
 - achieved write QPS ≥ target
 - average latency ≤ target
 - P95 latency ≤ target
-- concurrent clients ≥ target without connection errors
-- replica lag stays inside the environment’s alarm (2 s short-term, 1 s long-term)
-- zero write-on-replica events
+- concurrent VUs ≥ target without HTTP errors
+- cache hit rate high enough that the latency gate is not carried by misses (start at 80%)
 
 A single warm query is not a pass.
 
 ## Out of scope
 
-- A different load tool than sysbench for official runs
-- Testing an application (there isn’t one)
-- Chaos / AZ-failure drills (nice later, not required for the spec)
+- One tool doing both jobs
+- A production API
+- Chaos / AZ-failure drills

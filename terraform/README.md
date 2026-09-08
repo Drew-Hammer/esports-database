@@ -11,12 +11,12 @@ Every environment creates:
 1. VPC with public + private subnets across 2+ AZs (short-term may stay simple; long-term stays Multi-AZ)
 2. MySQL **writer** (Multi-AZ)
 3. MySQL **read replicas** (count is the environment’s main knob)
-4. **RDS Proxy** in front of the cluster (ProxySQL’s AWS counterpart)
-5. **ElastiCache Redis** beside the database (Docker Redis counterpart)
-6. Security groups: proxy → writer/replicas, benchmarks/operator → proxy + cache, no public MySQL
+4. **ProxySQL on EC2** in front of the cluster (same proxy as Docker; not RDS Proxy — RDS Proxy does not split read/write)
+5. **ElastiCache Redis** beside the database (read accelerator; Docker Redis counterpart)
+6. Security groups: proxy → writer/replicas, sysbench → proxy, bench-app → proxy + cache, no public MySQL
 7. CloudWatch alarms on replica lag, CPU, free memory, proxy connections, and cache hit rate
 
-No EC2 app servers. No ECS. No Kubernetes. The database *is* the product.
+No Kubernetes, no ECS, no production API. bench-app is a Go benchmark harness, not an app server fleet. The database topology *is* the product.
 
 ## Environment map
 
@@ -42,7 +42,7 @@ Shared, when implementation starts:
 | `versions.tf` | `terraform` + `hashicorp/aws` pins |
 | `modules/network/` | VPC, subnets, NAT (if needed), SG skeleton |
 | `modules/mysql/` | writer, replicas, parameter group, subnet group |
-| `modules/proxy/` | RDS Proxy, secrets, target group |
+| `modules/proxy/` | ProxySQL on EC2, SG, config |
 | `modules/cache/` | ElastiCache subnet group + replication group |
 | `modules/observability/` | CloudWatch alarms + dashboard |
 
@@ -58,16 +58,15 @@ Each environment directory will be a thin root module: backend, `tfvars`, and mo
 - Storage: gp3, autoscale enabled
 - Backups: 7-day retention, Multi-AZ writer covers short failure
 
-RDS Proxy multiplexes the 1,000 / 10,000 concurrent users down to a smaller server-side pool. Never size `max_connections` as “one MySQL thread per user.”
+ProxySQL multiplexes the 1,000 / 10,000 concurrent users down to a smaller server-side pool and sends writes to the primary and reads to replicas. Never size `max_connections` as “one MySQL thread per user.” A load balancer cannot do that split — it does not read SQL.
 
 ## How latency is supposed to work on AWS
 
 ```
-user / benchmark
-    → RDS Proxy          (~1 ms)
-    → replica (miss)     (target: stay inside remaining SLO)
-    or
-    → ElastiCache hit    (target: 1–2 ms; this is how avg < 10 ms happens)
+sysbench  → ProxySQL (~1 ms) → primary / replica     (DB-tier QPS; not the 10 ms gate)
+
+k6 → bench-app → ElastiCache hit   (target: 1–2 ms; this is how avg < 10 ms happens)
+              → ProxySQL → replica (miss; stay inside remaining SLO)
 ```
 
 Budget for **long-term average < 10 ms**:

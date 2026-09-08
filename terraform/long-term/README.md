@@ -20,7 +20,7 @@ Same layout as `../short-term/`: `main.tf`, `variables.tf`, `outputs.tf`, `terra
 |---|---|---|
 | Writer | `db.r6g.4xlarge`, Multi-AZ, 2 TB gp3, storage autoscaling | 10k writes/s needs CPU for redo/binlog and a large buffer pool (128 GB RAM class) |
 | Read replicas | **5 × `db.r6g.2xlarge`** | 100k reads/s after cache; five nodes keep miss traffic off the writer |
-| RDS Proxy | 1, connection pool for 10,000 clients | Same role as short-term, larger `max_connections` |
+| ProxySQL | 1× larger EC2, pool sized for 10,000 clients | Same role as short-term; still one writer, N readers |
 | ElastiCache | Redis 7 **cluster mode, 3 shards**, `cache.r6g.xlarge` per shard, 1 replica per shard | Hit-path for average < 10 ms; cluster width avoids a single-threaded Redis bottleneck |
 | VPC | 3 AZs, private DB + cache subnets | Replica and cache placement |
 
@@ -66,8 +66,8 @@ This environment is a **spec and a sizing exercise** unless someone explicitly a
 
 ## Success criteria
 
-- Benchmark mix at 100k read/s and 10k write/s meets avg < 10 ms and P95 < 25 ms
-- 10,000 concurrent connections through the proxy
+- sysbench holds 100k / 10k QPS and 10,000 connections through ProxySQL
+- k6 → bench-app meets avg < 10 ms and P95 < 25 ms
 - Replica lag < 1 s
 - Cache hit rate holds the alarm floor
 - Topology still matches Docker: 1 writer, 5 readers, 1 proxy, 1 clustered cache

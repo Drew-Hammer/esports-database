@@ -1,6 +1,6 @@
 # docker/
 
-**Sandbox of the scaling topology (the shape).** Same graph as Terraform — one writer, N readers, a proxy, a cache — isolated in local containers so the shape can be run, inspected, and pointed at by sysbench without AWS.
+**Sandbox of the scaling topology (the shape).** Same graph as Terraform — one writer, N readers, a proxy, a cache — isolated in local containers so the shape can be run, inspected, and pointed at by **sysbench** (SQL → ProxySQL) and **k6 → bench-app** (HTTP → Redis / ProxySQL) without AWS.
 
 This directory does not exist to hit 10k or 100k QPS on a laptop. It exists so the production topology can be developed and demonstrated in a box.
 
@@ -72,16 +72,16 @@ Compose project name: `esports`.
 - Host group 20 → replicas (reads: `SELECT`)
 - Connection pool sized for **1,000** concurrent clients in the default stack (short-term SLO)
 - Long-term override raises `max_connections` toward **10,000** multiplexed clients
-- This container is the RDS Proxy stand-in
+- Same role as ProxySQL on EC2 in Terraform (not RDS Proxy — RDS Proxy does not split read/write)
 
 ### redis
 
 - Image: `redis:7`
 - No persistence required locally (`--save ''`)
 - This container is the ElastiCache stand-in
-- Used by the sysbench harness to show cache-hit vs cache-miss latency, not by MySQL itself
+- Read accelerator for **bench-app** only. sysbench never connects here.
 
-MySQL does not talk to Redis. The cache sits beside the database. The benchmark harness checks Redis first, then misses to ProxySQL.
+MySQL does not talk to Redis. The cache sits beside the database. bench-app checks Redis first, then misses to ProxySQL.
 
 ## Resource envelope (laptop, not SLOs)
 
@@ -94,7 +94,7 @@ These are **fit-on-a-machine** limits. They do not claim short-term or long-term
 | proxysql | 0.5 CPU, 256 MB |
 | redis | 0.5 CPU, 256 MB |
 
-Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: writes land on the primary, reads can be served from replicas, proxy multiplexes connections, Redis is reachable. sysbench may run here to confirm the graph, not to certify QPS.
+Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: writes land on the primary, reads can be served from replicas, proxy multiplexes connections, Redis is reachable. `run_sandbox.sh` in each benchmarks directory confirms the graph; it does not certify QPS.
 
 ## Startup sequence (when implemented)
 
@@ -103,7 +103,7 @@ Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: w
 3. Replicas connect and catch up
 4. ProxySQL discovers backends and marks them `ONLINE`
 5. Redis accepts connections
-6. sysbench (see `benchmarks/`) may run against `localhost:6033` (MySQL via proxy) and `localhost:6379`
+6. sysbench may run against `localhost:6033`. k6 may run against bench-app, which uses `localhost:6379` and `localhost:6033`.
 
 ## Mapping to Terraform
 
@@ -111,7 +111,7 @@ Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: w
 |---|---|
 | `mysql-primary` | `aws_db_instance` writer (Multi-AZ) |
 | `mysql-replica-N` | `aws_db_instance` read replicas |
-| `proxysql` | `aws_db_proxy` + target group |
+| `proxysql` | ProxySQL on EC2 (same binary, sized) |
 | `redis` | `aws_elasticache_replication_group` |
 | Compose networks / ports | VPC, subnets, security groups |
 

@@ -1,0 +1,58 @@
+# benchmarks/bench-app/
+
+Cache latency tier. A small **Go** harness implements cache-aside. **k6** generates HTTP requests at it.
+
+k6 never opens a SQL connection. The harness is the only process that talks to both Redis and ProxySQL.
+
+This claim: hot-key reads with Redis in front meet the average / P95 SLOs. Redis is a **read accelerator**. Writes still go to MySQL; the harness then `DEL`s the affected keys.
+
+## Why a harness exists
+
+sysbench cannot do `GET key` then `SELECT` on miss. Without this process, Redis is in the Docker graph but not in any measured request path.
+
+This is not a product API. Four read routes, one write route, no auth, no HTML.
+
+Go so the harness itself is unlikely to be the thing that fails 100k simple cache-hit GETs. Python/Node would become the bottleneck before Redis or MySQL.
+
+## Request path
+
+```
+k6  --HTTP-->  bench-app (Go)
+                  |-- GET Redis --> hit --> 200
+                  |-- miss --> ProxySQL --> replica --> SET Redis --> 200
+                  |-- POST write --> ProxySQL --> primary --> DEL keys --> 201
+```
+
+## Planned files (not created yet)
+
+| File | Contents |
+|---|---|
+| `cmd/bench-app/main.go` | HTTP server, Redis client, MySQL client via ProxySQL |
+| `internal/cache/` | cache-aside + TTL + invalidation |
+| `k6/mix.js` | Weighted 10:1 mix (same table as `../README.md`) |
+| `k6/run_short_term.sh` | 10k / 1k, 1,000 VUs, latency gates |
+| `k6/run_long_term.sh` | 100k / 10k, 10,000 VUs, latency gates |
+| `k6/run_sandbox.sh` | Low QPS against Docker — shape check only |
+
+## Routes (when implemented)
+
+| Method | Path | Cache |
+|---|---|---|
+| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` |
+| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` |
+| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` |
+| GET | `/teams/{id}/form` | `team:{id}:form` |
+| GET | `/tournaments/{id}/matches?from=&to=` | none (forced miss) |
+| POST | `/matches` | write + `DEL` related keys |
+
+## k6
+
+k6 is the only official generator for this tier. It owns average, P95, VUs, and the weighted mix. Do not substitute wrk, Apache Bench, or a loop inside the Go process — those hide client-side percentiles or cannot express the mix.
+
+## What this run is allowed to claim
+
+- Average / P95 latency from the root SLO table
+- Cache hit rate on the hot keys
+- Write invalidation (next read after POST is a miss, then a hit)
+
+What it must **not** claim: raw MySQL capacity with Redis removed. That is `../sysbench/`.
