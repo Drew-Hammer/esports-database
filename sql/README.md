@@ -2,122 +2,127 @@
 
 MySQL schema, indexes, views, and seed data. This directory is the database itself. Docker and Terraform only host it.
 
+**Source of truth for the data model:** `esports_schema.sql`.
+
 ## Role in the scale targets
 
 Throughput and latency are won or lost here first.
 
 - Every foreign key used in joins gets an index. Unindexed joins will miss the P95 budgets immediately.
 - Read-heavy views (standings, player form, tournament results) must be cacheable: stable keys, no wide scans.
-- Write path stays narrow: inserts into `MATCH`, `MATCH_MAP`, and the two stats tables. Avoid triggers that write to many tables per event.
+- Write path stays narrow: inserts into `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (plus optional game-specific extension row), and `TEAM_MATCH_STATS`. Avoid triggers that write to many tables per event.
 - Seed data must be large enough that benchmark queries are not accidentally hitting a tiny in-memory working set. A 20-row demo will “pass” latency and prove nothing.
 
-## Planned files (not created yet)
+## Files
 
-| File | Contents |
-|---|---|
-| `01_schema.sql` | `CREATE DATABASE`, tables, primary keys, foreign keys, check constraints |
-| `02_indexes.sql` | Secondary indexes for the read paths below |
-| `03_views.sql` | Reporting views used by benchmarks and as cache source queries |
-| `04_seed.sql` | Deterministic sample data across all tables |
+| File | Status | Contents |
+|---|---|---|
+| `esports_schema.sql` | **exists** | `CREATE DATABASE esports_db`, all tables, FKs, checks, secondary indexes, initial `GAME` rows (VALORANT, Rainbow Six Siege, Counter-Strike 2) |
+| `views.sql` | planned | Reporting views used by benchmarks and as cache source queries |
+| `seed.sql` | planned | Deterministic sample data large enough for SLO benchmarks |
 
-Apply order is numeric. All files target MySQL 8, InnoDB, `utf8mb4_0900_ai_ci`.
+Apply order when Docker boots: `esports_schema.sql`, then `views.sql`, then `seed.sql`. Engine: MySQL 8, InnoDB, `utf8mb4_0900_ai_ci`. Database name: **`esports_db`**.
 
-## Schema (from Excalidraw, plus one addition)
+## Schema (matches `esports_schema.sql`)
+
+Games locked for this project: **VALORANT**, **Rainbow Six Siege**, **Counter-Strike 2**.
 
 ### Reference
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `GAME` | Title (Valorant, League, …) | Small, cached |
-| `SEASON` | Competitive season | FK to `GAME` optional if seasons are global; prefer per-game |
-| `ORGANIZATION` | Club / org | Parent of teams |
-| `TEAM` | Roster brand under an org | FK `organization_id` |
-| `PLAYER` | Person | Independent of team; membership is temporal |
-| `MAP` | Playable map | FK `game_id` |
+| `GAME` | Title | Seeded with the three games above |
+| `MAP` | Playable map | FK `game_id`; unique `(game_id, map_name)` |
+| `ORGANIZATION` | Club / org | May operate teams in multiple games |
+| `TEAM` | Roster brand | FK `organization_id` (nullable), FK `game_id` (required); unique `(game_id, team_name)` |
+| `PLAYER` | Person | Independent of team; membership is temporal via `PLAYER_TEAM` |
+| `SEASON` | Competitive season | FK `game_id`; unique `(game_id, season_name)` |
+| `AWARD` | Award definition | Standalone catalog; tournament link is on `PLAYER_AWARD` |
 
 ### Events
 
 | Table | Purpose | Notes |
 |---|---|---|
-| `TOURNAMENT` | Event | FK `game_id`, `season_id` |
-| `MATCH` | Series or single match | FK `tournament_id` |
-| `AWARD` | Award definition at a tournament | FK `tournament_id` |
+| `TOURNAMENT` | Event | FK `game_id`, optional FK `season_id` |
+| `` `MATCH` `` | Series / match | FK `tournament_id`; teams via `MATCH_TEAM` (not team1/team2 columns) |
 
 ### Junctions
 
 | Table | Purpose | Keys |
 |---|---|---|
-| `TOURNAMENT_TEAM` | Who entered | (`tournament_id`, `team_id`) |
-| `TOURNAMENT_PLACEMENT` | Final standing + prize | (`tournament_id`, `team_id`) |
-| `PLAYER_TEAM` | Roster history | (`player_id`, `team_id`, `start_date`) |
-| `MATCH_MAP` | Maps played in a match | (`match_id`, `map_id`, `map_order`) |
-| `MATCH_TEAM` | Who played the match | (`match_id`, `team_id`) — **added; not on the Excalidraw** |
-| `PLAYER_AWARD` | Who won an award | (`award_id`, `player_id`) |
+| `PLAYER_TEAM` | Roster history | (`player_id`, `team_id`, `join_date`); optional `leave_date`, `player_role` |
+| `TOURNAMENT_TEAM` | Who entered + placement/prize | (`tournament_id`, `team_id`); `placement`, `prize_money` |
+| `TOURNAMENT_PLAYER` | Who actually played, for which team | (`tournament_id`, `player_id`); also FK `team_id` |
+| `MATCH_TEAM` | Who played the match | (`match_id`, `team_id`); `maps_won`, `result` ∈ {WIN, LOSS, DRAW} |
+| `MATCH_MAP` | Maps played in a match | PK `match_map_id`; unique `(match_id, map_number)`; FKs to `MATCH`, `MAP`, optional `winner_team_id` |
+| `PLAYER_AWARD` | Who won an award | PK `player_award_id`; FKs to `PLAYER`, `AWARD`, optional `TOURNAMENT` |
 
-`MATCH_TEAM` exists so “who played whom” does not depend on stats rows being written.
+`MATCH_TEAM` exists so “who played whom” does not depend on stats rows being written. Placement lives on **`TOURNAMENT_TEAM`**, not a separate placement table.
 
 ### Facts (hot write + hot read)
 
-| Table | Grain | Grows with |
+| Table | Grain | Notes |
 |---|---|---|
-| `PLAYER_MATCH_STATS` | one row per player per match | matches × roster size |
-| `TEAM_MATCH_STATS` | one row per team per match | matches × teams in match |
+| `PLAYER_MAP_STATS` | one row per player per **map** | Common kills/deaths/assists/headshots/damage; unique `(match_map_id, player_id)` |
+| `VALORANT_PLAYER_STATS` | 1:1 extension of `PLAYER_MAP_STATS` | first_kills, first_deaths, plants, defuses, ACS; `ON DELETE CASCADE` |
+| `R6_PLAYER_STATS` | 1:1 extension of `PLAYER_MAP_STATS` | entry_kills/deaths, plants, disables, clutches; `ON DELETE CASCADE` |
+| `CS2_PLAYER_STATS` | 1:1 extension of `PLAYER_MAP_STATS` | first_kills/deaths, KAST %, rating; `ON DELETE CASCADE` |
+| `TEAM_MATCH_STATS` | one row per team per match | Aggregate kills/deaths/assists for the match |
 
-These two tables, plus `MATCH` and `MATCH_MAP`, are the write bottleneck at 1k–10k writes/s.
+Player stats hang off **`MATCH_MAP`**, not `` `MATCH` ``. Game-specific tables share the same PK/FK as `PLAYER_MAP_STATS.player_map_stats_id`.
 
-## Attribute rules (until game-specific columns are chosen)
+Write bottleneck at 1k–10k writes/s: `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ one extension row), `TEAM_MATCH_STATS`.
 
-Every table gets:
+### Attribute conventions (as implemented)
 
-- `id` `BIGINT UNSIGNED AUTO_INCREMENT` primary key, except junctions that use a composite primary key
-- `created_at` / `updated_at` `DATETIME(3)` where useful for ops, not for gameplay
-- Foreign keys with `ON DELETE RESTRICT` on reference data, `ON DELETE CASCADE` only on pure children (stats, junction rows)
+- Surrogate keys are named `*_id` (`INT UNSIGNED` or `BIGINT UNSIGNED` for high-volume stats/awards), not a generic `id` column.
+- Junctions use composite primary keys where natural.
+- No `created_at` / `updated_at` columns in the current schema.
+- FK deletes default to RESTRICT; game-specific stats use `ON DELETE CASCADE` from `PLAYER_MAP_STATS`.
 
-Placeholder stat columns until a title is chosen:
+## Indexes (already in `esports_schema.sql`)
 
-- Player: `kills`, `deaths`, `assists`, plus a nullable `rating` decimal
-- Team: `score`, `won` (boolean / tinyint)
+| Index | On |
+|---|---|
+| `idx_team_organization` | `TEAM(organization_id)` |
+| `idx_player_team_team` | `PLAYER_TEAM(team_id)` |
+| `idx_tournament_game` | `TOURNAMENT(game_id)` |
+| `idx_tournament_season` | `TOURNAMENT(season_id)` |
+| `idx_tournament_player_team` | `TOURNAMENT_PLAYER(team_id)` |
+| `idx_match_tournament` | `` `MATCH`(tournament_id) `` |
+| `idx_match_date` | `` `MATCH`(match_date) `` |
+| `idx_match_team_team` | `MATCH_TEAM(team_id)` |
+| `idx_match_map_map` | `MATCH_MAP(map_id)` |
+| `idx_player_map_stats_player` | `PLAYER_MAP_STATS(player_id)` |
+| `idx_player_map_stats_team` | `PLAYER_MAP_STATS(team_id)` |
 
-Do not invent title-specific columns (ACS, ADR, CS, vision score) until that title is locked.
+If a benchmark query uses a filter that is not covered (including unique/PK paths), add an index rather than widening the query. Likely additions when `views.sql` lands: composite `(tournament_id, match_date)` on `` `MATCH` `` if standings/date filters need it; covering indexes for view joins.
 
-## Indexes required for the SLOs
-
-Minimum secondary indexes (exact names later):
-
-- `MATCH (tournament_id, played_at)`
-- `MATCH_MAP (match_id)`, `MATCH_MAP (map_id)`
-- `PLAYER_MATCH_STATS (player_id, match_id)` unique, plus `(match_id)`
-- `TEAM_MATCH_STATS (team_id, match_id)` unique, plus `(match_id)`
-- `PLAYER_TEAM (team_id, start_date)`, `PLAYER_TEAM (player_id, start_date)`
-- `TOURNAMENT (game_id, season_id)`
-- `TOURNAMENT_PLACEMENT (tournament_id, placement)`
-
-If a benchmark query uses a filter that is not in this list, add an index rather than widening the query.
-
-## Views (cache sources)
+## Views (planned in `views.sql` — cache sources)
 
 | View | Question | Cache key |
 |---|---|---|
-| `v_tournament_standings` | placements + team names | `tournament:{id}:standings` |
-| `v_player_match_averages` | player averages in a season | `player:{id}:season:{id}` |
-| `v_team_form` | last N matches for a team | `team:{id}:form` |
-| `v_match_scoreboard` | players + teams for one match | `match:{id}:scoreboard` |
+| `v_tournament_standings` | `TOURNAMENT_TEAM` placement + team names | `tournament:{id}:standings` |
+| `v_player_season_averages` | player averages in a season (from `PLAYER_MAP_STATS` via match → tournament → season) | `player:{id}:season:{id}` |
+| `v_team_form` | last N matches for a team (via `MATCH_TEAM`) | `team:{id}:form` |
+| `v_match_scoreboard` | teams + players/stats for one match (via `MATCH_TEAM` / `MATCH_MAP` / `PLAYER_MAP_STATS`) | `match:{id}:scoreboard` |
 
 Views are read models. They are not write targets. sysbench hits them as SQL. bench-app hits them on a Redis miss.
 
 ## Seed requirements
 
-Seed enough data that indexes matter:
+`esports_schema.sql` already inserts the three games. `seed.sql` must add enough volume that indexes matter:
 
-- ≥ 2 games, ≥ 2 seasons
+- ≥ 2 seasons per game (or mixed coverage across the three titles)
 - ≥ 20 organizations, ≥ 40 teams, ≥ 200 players
 - ≥ 8 tournaments, ≥ 400 matches
-- Stats rows for every player in every match they played
+- `MATCH_MAP` + `PLAYER_MAP_STATS` (+ correct game-specific extension) for played maps
+- `TEAM_MATCH_STATS` / `MATCH_TEAM` for every participating team
 
 Use fixed IDs / deterministic names so benchmark scripts can address known keys.
 
 ## Out of scope here
 
 - Users, auth, sessions
-- Partitioning (note only: long-term may partition stats by `season_id` if a single table becomes the write limit)
+- Partitioning (note only: long-term may partition map stats by season or match date if a single table becomes the write limit)
 - Stored procedures for business logic

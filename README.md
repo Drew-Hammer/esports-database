@@ -2,7 +2,7 @@
 
 MySQL database for competitive esports, plus the topology required to meet explicit read/write and latency targets.
 
-This repo is **database and scale infrastructure only**. There is no production application, API, or frontend. A minimal Go harness (`benchmarks/bench-app/`) exists solely so **k6** can exercise the Redis cache-aside path — see below.
+This repo is **database and scale infrastructure first**. There is no production application. A minimal Go harness (`benchmarks/bench-app/`) exists so **k6** can exercise the Redis cache-aside path. An optional demo UI may live under `frontend/` and must only speak HTTP to that harness — see below.
 
 **Docker sandboxes the scaling topology (the shape)** — one writer, N readers, a proxy, a cache — so that graph can be run and inspected locally without AWS. It is not a production database and it is not how the QPS targets are proven.
 
@@ -22,7 +22,7 @@ Read:write ratio is 10:1 at both tiers. Short-term is long-term ÷ 10 on through
 
 These numbers are **SLOs** (service level objectives): published numeric gates, not aspirations. A tier passes only when a named load client holds them for a sustained run. See `benchmarks/`.
 
-Schema, indexes, replica count, the proxy, and Redis exist to hit them. Redis is a **read accelerator** (hot keys: standings, scoreboards, profiles). It does not scale writes. Writes still go to the MySQL primary; the write path deletes the affected keys.
+Schema (`sql/esports_schema.sql`), indexes, replica count, the proxy, and Redis exist to hit them. Redis is a **read accelerator** (hot keys: standings, scoreboards, form, season averages). It does not scale writes. Writes still go to the MySQL primary; the write path deletes the affected keys.
 
 ## Proving the SLOs — two load clients, two claims
 
@@ -37,7 +37,7 @@ Rules:
 
 - sysbench never talks to Redis.
 - k6 never talks SQL. It only hits bench-app over HTTP.
-- bench-app is a Go cache-aside harness (five read routes, one write route). It is not a product API. In production this process is the API; k6 stands in for clients (a standings window, etc.).
+- bench-app is a Go cache-aside harness (five read routes, one write route — see `benchmarks/bench-app/`). It is not a product API. In production this process is the API; k6 stands in for clients (a standings window, etc.).
 
 ```
    k6  ──HTTP──►  bench-app ──► Redis          (hit: latency SLO path)
@@ -63,14 +63,14 @@ No ProxySQL, no replica.
 
 1. k6 → HTTP `GET /tournaments/7/standings`
 2. bench-app → Redis `GET tournament:7:standings` (empty)
-3. bench-app → ProxySQL → replica `SELECT ...` (standings view)
+3. bench-app → ProxySQL → replica `SELECT ...` (from `v_tournament_standings` / `TOURNAMENT_TEAM` placement)
 4. bench-app → Redis `SET tournament:7:standings` (so the next GET hits)
 5. bench-app → HTTP `200` + body back to k6
 
 **Write:**
 
 1. k6 → HTTP `POST /matches`
-2. bench-app → ProxySQL → primary `INSERT` (match + stats)
+2. bench-app → ProxySQL → primary `INSERT` into `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (plus the matching game-specific extension when applicable), and `TEAM_MATCH_STATS`
 3. bench-app → Redis `DEL` the affected keys (standings, scoreboard, form, …)
 4. bench-app → HTTP `201` back to k6
 
@@ -138,27 +138,24 @@ Redis's single-threaded command execution means invalidation deletes and concurr
 | `benchmarks/` | How the two SLO claims are proven |
 | `benchmarks/sysbench/` | sysbench → ProxySQL (DB + proxy tier, no Redis) |
 | `benchmarks/bench-app/` | Go cache-aside harness + k6 scripts (cache latency tier) |
+| `frontend/` | Optional demo UI; HTTP client of bench-app routes only |
 
 Each directory has a spec README. Implementation comes later.
 
 ## Assumptions
 
-1. **Engine:** MySQL 8, InnoDB, `utf8mb4`.
-2. **Game model:** multi-game, matching `esports_database_schema.excalidraw`. Stats stay at match level (`PLAYER_MATCH_STATS`, `TEAM_MATCH_STATS`) unless the schema spec is revised.
+1. **Engine:** MySQL 8, InnoDB, `utf8mb4`. Database name: **`esports_db`**.
+2. **Game model:** three titles — VALORANT, Rainbow Six Siege, Counter-Strike 2 — as in `sql/esports_schema.sql`. Player stats are **map-grained** (`PLAYER_MAP_STATS` + game-specific 1:1 tables). Team aggregates stay at match grain (`TEAM_MATCH_STATS`). Matches relate to teams via `MATCH_TEAM`.
 3. **Cache is in scope as a read accelerator.** Average < 10 ms at 100k reads/s is not a MySQL-only target. Redis does not increase write QPS.
 4. **Docker sandboxes the shape.** Same arrows as AWS (writer, replicas, proxy, cache) at laptop size. It will not hit long-term QPS. Terraform describes the production-sized version; applying long-term Terraform will cost real money.
-5. **`MATCH_TEAM` will be added** so a match has participating teams before stats rows exist. The Excalidraw diagram only reaches teams through `TEAM_MATCH_STATS`.
-6. **No Kubernetes, ECS, or production app servers.** `benchmarks/bench-app/` is a Go harness so k6 can hit Redis. The load clients are **sysbench** (SQL) and **k6** (HTTP). Ad-hoc SQL is for debugging only.
+5. **No Kubernetes, ECS, or production app servers.** `benchmarks/bench-app/` is a Go harness so k6 can hit Redis. The load clients are **sysbench** (SQL) and **k6** (HTTP). Ad-hoc SQL is for debugging only.
 
 ## Open items
 
-These do not block the directory specs. They block attribute-level SQL later.
-
-- Which title is the primary dataset (Valorant, League, CS, mixed)? That decides stat columns.
-- Whether player stats should hang off `MATCH_MAP` instead of `MATCH` for map-based titles.
+- Reporting views (`sql/views.sql`) and large deterministic seed (`sql/seed.sql`) are still planned; schema + indexes + initial games already exist.
 - Whether Terraform will ever be applied to a real AWS account, or stay as an infrastructure spec.
-- Specific TTL values per cached entity (standings, profiles, recent matches) — set during `benchmarks/bench-app/` implementation.
+- Specific TTL values per cached entity (standings, scoreboards, form, season averages) — set during `benchmarks/bench-app/` implementation.
 
 ## What is not in this repo yet
 
-No Compose file, no `.tf` files, no `.sql` files. Specs in each directory list the files that will be added when implementation starts.
+Schema SQL exists (`sql/esports_schema.sql`). Still missing: Compose file, Terraform `.tf` files, `views.sql` / `seed.sql`, Go harness, k6 and sysbench scripts. Specs in each directory list the files that will be added when implementation starts.

@@ -10,7 +10,7 @@ This claim: hot-key reads with Redis in front meet the average / P95 SLOs. Redis
 
 sysbench cannot do `GET key` then `SELECT` on miss. Without this process, Redis is in the Docker graph but not in any measured request path.
 
-This is not a product API. Four read routes, one write route, no auth, no HTML.
+This is not a product API. Five read routes, one write route, no auth, no HTML.
 
 Go so the harness itself is unlikely to be the thing that fails 100k simple cache-hit GETs. Python/Node would become the bottleneck before Redis or MySQL.
 
@@ -36,14 +36,14 @@ k6  --HTTP-->  bench-app (Go)
 
 ## Routes (when implemented)
 
-| Method | Path | Cache |
-|---|---|---|
-| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` |
-| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` |
-| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` |
-| GET | `/teams/{id}/form` | `team:{id}:form` |
-| GET | `/tournaments/{id}/matches?from=&to=` | none (forced miss) |
-| POST | `/matches` | write + `DEL` related keys |
+| Method | Path | Cache | Miss / write source |
+|---|---|---|---|
+| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` | `v_match_scoreboard` (map-level player stats) |
+| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` | `v_tournament_standings` (`TOURNAMENT_TEAM`) |
+| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` | `v_player_season_averages` |
+| GET | `/teams/{id}/form` | `team:{id}:form` | `v_team_form` |
+| GET | `/tournaments/{id}/matches?from=&to=` | none (forced miss) | `` `MATCH` `` by `tournament_id` + `match_date` |
+| POST | `/matches` | write + `DEL` related keys | inserts `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game extension), `TEAM_MATCH_STATS` |
 
 ## k6
 

@@ -4,7 +4,40 @@
 
 This directory does not exist to hit 10k or 100k QPS on a laptop. It exists so the production topology can be developed and demonstrated in a box.
 
-If Terraform says “one writer, N readers, a proxy, a cache,” this directory sandboxes that sentence.
+## Quick start
+
+```bash
+# Start Docker Desktop first, then:
+cd docker
+cp .env.example .env    # optional; compose already defaults to the same values
+docker compose up -d
+docker compose ps
+```
+
+Endpoints when healthy:
+
+| Service | Host port | Use |
+|---|---|---|
+| mysql-primary | `3306` | Workbench / debug only |
+| ProxySQL (MySQL) | `6033` | sysbench, bench-app (`esports` / `esportspass`) |
+| ProxySQL (admin) | `6032` | `admin` / `adminpass` |
+| Redis | `6379` | bench-app only |
+
+```bash
+# Schema present on primary?
+docker exec esports-mysql-primary mysql -uroot -prootpass -Nse "SELECT game_name FROM esports_db.GAME;"
+
+# Replica caught up?
+docker exec esports-mysql-replica-1 mysql -uroot -prootpass -e "SHOW REPLICA STATUS\G" | grep -E 'Running|Seconds_Behind'
+
+# Through ProxySQL?
+docker exec esports-proxysql mysql -h127.0.0.1 -P6033 -uesports -pesportspass -e "SELECT COUNT(*) FROM esports_db.GAME;"
+```
+
+`docker compose down` keeps volumes (data + replication state).  
+`docker compose down -v` wipes volumes and re-runs primary init (schema + users) on next `up`.
+
+Sandbox passwords live in `.env.example`, `mysql/init/*.sql`, and `proxysql/proxysql.cnf`. If you change them, change all three.
 
 ## Topology
 
@@ -22,27 +55,28 @@ If Terraform says “one writer, N readers, a proxy, a cache,” this directory 
          │ primary      │        │ replica-1    │
          │ :3306        │        │ replica-2    │
          └──────────────┘        └──────────────┘
-                 │
-                 ▼
+
          ┌──────────────┐
-         │ redis        │  :6379
+         │ redis        │  :6379  (beside DB; not under primary)
          └──────────────┘
 ```
 
-Short-term miniature: primary + **2** replicas + ProxySQL + Redis.
-Long-term miniature (optional Compose override): primary + **5** replicas, same proxy and cache. Replica count is the only structural difference, matching Terraform.
+Short-term miniature (this Compose file): primary + **2** replicas + ProxySQL + Redis.  
+Long-term override (replicas 3–5): not written yet.
 
-## Planned files (not created yet)
+## Files
 
 | File | Contents |
 |---|---|
-| `docker-compose.yml` | Default (short-term miniature) stack |
-| `docker-compose.long-term.yml` | Override that adds replicas 3–5 |
-| `mysql/primary.cnf` | Writer mysqld settings |
-| `mysql/replica.cnf` | Replica mysqld settings |
-| `mysql/init/` | Replication user, grants; mounts `../sql/` on first boot |
-| `proxysql/proxysql.cnf` | Host groups: writer HG 10, reader HG 20, query rules |
-| `.env.example` | Root password, repl user, database name |
+| `docker-compose.yml` | Short-term stack |
+| `.env.example` | Root / repl / app passwords; database name |
+| `mysql/primary.cnf` | Writer: binlog + GTID |
+| `mysql/replica.cnf` | Reader GTID settings (`skip_replica_start`; no `read_only` in conf — that breaks first boot) |
+| `mysql/replica-setup.sh` | One-shot job: GTID `CHANGE REPLICATION SOURCE` + `START REPLICA` on both replicas |
+| `mysql/init/01_repl_monitor.sql` | `repl` + `monitor` users (primary first boot) |
+| `mysql/init/03_app_user.sql` | `esports` app user after schema |
+| `../sql/esports_schema.sql` | Mounted as `02_…` on primary init |
+| `proxysql/proxysql.cnf` | HG 10 writer, HG 20 readers, query rules |
 
 Compose project name: `esports`.
 
@@ -53,57 +87,46 @@ Compose project name: `esports`.
 - Image: `mysql:8.4`
 - Role: only writer
 - Binary logging on, `gtid_mode=ON`, `enforce_gtid_consistency=ON`
-- Database `esports` created on first start
-- SQL from `../sql/` applied in numeric order after the server is ready
+- Database **`esports_db`** (from `sql/esports_schema.sql` on first boot)
+- Init order: repl/monitor users → schema → `esports` app user
 - Exposed on host `3306` for Workbench / debugging (sysbench should use ProxySQL)
 
 ### mysql-replica-N
 
-- Same image
-- `read_only=ON`
-- Replicate from primary via GTID
-- Not required on the host network except for debugging
-- Healthcheck: replica `Seconds_Behind_Source = 0` (or < 2s)
+- Same image; `SERVER_ID` 2 and 3 via Compose `command`
+- GTID auto-position from primary via one-shot **`replica-setup`** service (`GET_SOURCE_PUBLIC_KEY=1` for `caching_sha2_password`)
+- Healthcheck: mysqld ping (replication is verified by `replica-setup` exit code)
+- Replica host ports are not published; ProxySQL is the read path
+
+### replica-setup
+
+- Runs once after primary + both replicas are healthy, configures replication, exits 0
+- ProxySQL waits for `service_completed_successfully`
 
 ### proxysql
 
-- Image: official ProxySQL
-- Host group 10 → primary (writes: `INSERT`, `UPDATE`, `DELETE`, `BEGIN`, `COMMIT`)
-- Host group 20 → replicas (reads: `SELECT`)
-- Connection pool sized for **1,000** concurrent clients in the default stack (short-term SLO)
-- Long-term override raises `max_connections` toward **10,000** multiplexed clients
-- Same role as ProxySQL on EC2 in Terraform (not RDS Proxy — RDS Proxy does not split read/write)
+- Image: `proxysql/proxysql:2.6.3`
+- Host group 10 → primary (default / non-SELECT / `SELECT … FOR UPDATE`)
+- Host group 20 → replicas (`SELECT`)
+- Pool sized for short-term demo (`max_connections=1000` client-side in ProxySQL)
+- Same role as ProxySQL on EC2 in Terraform (not RDS Proxy)
 
 ### redis
 
 - Image: `redis:7`
-- No persistence required locally (`--save ''`)
-- This container is the ElastiCache stand-in
+- No persistence (`--save ''`)
 - Read accelerator for **bench-app** only. sysbench never connects here.
-
-MySQL does not talk to Redis. The cache sits beside the database. bench-app checks Redis first, then misses to ProxySQL.
 
 ## Resource envelope (laptop, not SLOs)
 
-These are **fit-on-a-machine** limits. They do not claim short-term or long-term QPS.
-
-| Service | Suggested cap |
+| Service | Cap in Compose |
 |---|---|
-| mysql-primary | 2 CPU, 2 GB RAM |
-| mysql-replica | 1 CPU, 1 GB RAM each |
+| mysql-primary | 2 CPU, 2 GB |
+| mysql-replica | 1 CPU, 1 GB each |
 | proxysql | 0.5 CPU, 256 MB |
 | redis | 0.5 CPU, 256 MB |
 
-Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: writes land on the primary, reads can be served from replicas, proxy multiplexes connections, Redis is reachable. `run_sandbox.sh` in each benchmarks directory confirms the graph; it does not certify QPS.
-
-## Startup sequence (when implemented)
-
-1. `docker compose up -d` from this directory
-2. Primary healthy → `sql/01`–`04` applied
-3. Replicas connect and catch up
-4. ProxySQL discovers backends and marks them `ONLINE`
-5. Redis accepts connections
-6. sysbench may run against `localhost:6033`. k6 may run against bench-app, which uses `localhost:6379` and `localhost:6033`.
+Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: writes land on the primary, reads can be served from replicas, proxy multiplexes connections, Redis is reachable.
 
 ## Mapping to Terraform
 
@@ -115,10 +138,9 @@ Do not put SLO pass/fail on this sandbox. Put **shape correctness** on Docker: w
 | `redis` | `aws_elasticache_replication_group` |
 | Compose networks / ports | VPC, subnets, security groups |
 
-Same names, same arrows, different size. See `terraform/README.md`.
-
 ## Out of scope
 
-- Building or publishing custom images beyond config bind-mounts
+- `docker-compose.long-term.yml` (replicas 3–5) — later
+- Building custom images beyond config bind-mounts
 - Docker Swarm / Kubernetes
-- Running this stack as the AWS database (RDS replaces these containers in the cloud)
+- Running this stack as the AWS database

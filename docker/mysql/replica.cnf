@@ -1,0 +1,13 @@
+[mysqld]
+# server-id is set per replica via Compose command (--server-id=N)
+# Do NOT set read_only/super_read_only here — it breaks first-boot init
+# (docker entrypoint cannot set the root password). ProxySQL only sends
+# SELECTs to replicas; replica ports are not published to the host.
+log_bin = mysql-bin
+binlog_format = ROW
+gtid_mode = ON
+enforce_gtid_consistency = ON
+bind_address = 0.0.0.0
+skip_replica_start = ON
+relay_log = relay-bin
+max_connections = 500

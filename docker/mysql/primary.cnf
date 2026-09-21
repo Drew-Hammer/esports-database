@@ -1,0 +1,11 @@
+[mysqld]
+server-id = 1
+log_bin = mysql-bin
+binlog_format = ROW
+binlog_expire_logs_seconds = 604800
+gtid_mode = ON
+enforce_gtid_consistency = ON
+bind_address = 0.0.0.0
+
+# Enough for sandbox + ProxySQL multiplexing demos
+max_connections = 500

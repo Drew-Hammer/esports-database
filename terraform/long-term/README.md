@@ -40,7 +40,7 @@ If cache hit rate is poor, **add replicas will not save P95**. Fix the query or 
 
 10,000 writes/s on one RDS MySQL writer is the hardest number in this project. Mitigations, in order:
 
-1. Narrow inserts (stats tables, no triggers)
+1. Narrow inserts into `` `MATCH` `` / `MATCH_TEAM` / `MATCH_MAP` / `PLAYER_MAP_STATS` (+ one game-specific row) / `TEAM_MATCH_STATS` — no triggers
 2. Batched inserts from the benchmark / future ingest
 3. gp3 IOPS / throughput raised if disk is the limiter
 4. Only if a writer still saturates: revisit Aurora MySQL (document the Docker mapping change before doing it)

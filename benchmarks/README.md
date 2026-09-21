@@ -30,14 +30,16 @@ Latency is measured at the **client** (sysbench or k6), end to end, not as MySQL
 
 ## Shared traffic mix
 
-| Weight | Operation | Cached in bench-app |
-|---|---|---|
-| 40% | Match scoreboard by `match_id` | yes |
-| 20% | Tournament standings | yes |
-| 15% | Player season averages | yes |
-| 10% | Team recent form | yes |
-| 10% | Filter matches by tournament + date | no (forced miss) |
-| 5% | Write: new match + team/player stats | n/a (write + `DEL` keys) |
+Operations map onto `sql/esports_schema.sql` (and planned views in `sql/views.sql`).
+
+| Weight | Operation | Backing tables / view | Cached in bench-app |
+|---|---|---|---|
+| 40% | Match scoreboard by `match_id` | `v_match_scoreboard` ← `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game extension) | yes |
+| 20% | Tournament standings | `v_tournament_standings` ← `TOURNAMENT_TEAM.placement` | yes |
+| 15% | Player season averages | `v_player_season_averages` ← `PLAYER_MAP_STATS` via match → tournament → season | yes |
+| 10% | Team recent form | `v_team_form` ← `MATCH_TEAM` | yes |
+| 10% | Filter matches by tournament + date | `` `MATCH`(tournament_id, match_date) `` | no (forced miss) |
+| 5% | Write: new match + teams + maps + player/team stats | `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game-specific), `TEAM_MATCH_STATS` | n/a (write + `DEL` keys) |
 
 Reads : writes stay **10 : 1**.
 

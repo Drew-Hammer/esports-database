@@ -1,0 +1,159 @@
+# Short-term sandbox: 1 primary + 2 replicas + ProxySQL + Redis
+# Usage (from this directory):
+#   cp .env.example .env   # optional; defaults match compose
+#   docker compose up -d
+#   docker compose down    # keeps volumes; use down -v to wipe and re-init
+
+name: esports
+
+services:
+  mysql-primary:
+    image: mysql:8.4
+    container_name: esports-mysql-primary
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_ROOT_HOST: "%"
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./mysql/primary.cnf:/etc/mysql/conf.d/primary.cnf:ro
+      - ./mysql/init/01_repl_monitor.sql:/docker-entrypoint-initdb.d/01_repl_monitor.sql:ro
+      - ../sql/esports_schema.sql:/docker-entrypoint-initdb.d/02_esports_schema.sql:ro
+      - ./mysql/init/03_app_user.sql:/docker-entrypoint-initdb.d/03_app_user.sql:ro
+      - mysql_primary_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent && mysql -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD -Nse \"SELECT COUNT(*) FROM esports_db.GAME;\" | grep -q '[1-9]'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    cpus: "2.0"
+    mem_limit: 2g
+    networks:
+      - esports_net
+
+  mysql-replica-1:
+    image: mysql:8.4
+    container_name: esports-mysql-replica-1
+    restart: unless-stopped
+    depends_on:
+      mysql-primary:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_ROOT_HOST: "%"
+    command: ["--server-id=2"]
+    volumes:
+      - ./mysql/replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
+      - mysql_replica_1_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    cpus: "1.0"
+    mem_limit: 1g
+    networks:
+      - esports_net
+
+  mysql-replica-2:
+    image: mysql:8.4
+    container_name: esports-mysql-replica-2
+    restart: unless-stopped
+    depends_on:
+      mysql-primary:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_ROOT_HOST: "%"
+    command: ["--server-id=3"]
+    volumes:
+      - ./mysql/replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
+      - mysql_replica_2_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    cpus: "1.0"
+    mem_limit: 1g
+    networks:
+      - esports_net
+
+  # Configures GTID replication on both replicas, then exits.
+  replica-setup:
+    image: mysql:8.4
+    container_name: esports-replica-setup
+    depends_on:
+      mysql-primary:
+        condition: service_healthy
+      mysql-replica-1:
+        condition: service_healthy
+      mysql-replica-2:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_REPL_PASSWORD: ${MYSQL_REPL_PASSWORD:-replpass}
+      PRIMARY_HOST: mysql-primary
+      REPLICAS: "mysql-replica-1 mysql-replica-2"
+    volumes:
+      - ./mysql/replica-setup.sh:/replica-setup.sh:ro
+    entrypoint: ["/bin/bash", "/replica-setup.sh"]
+    restart: "no"
+    networks:
+      - esports_net
+
+  proxysql:
+    image: proxysql/proxysql:2.6.3
+    container_name: esports-proxysql
+    restart: unless-stopped
+    depends_on:
+      replica-setup:
+        condition: service_completed_successfully
+    ports:
+      - "6033:6033"
+      - "6032:6032"
+    volumes:
+      - ./proxysql/proxysql.cnf:/etc/proxysql.cnf:ro
+      - proxysql_data:/var/lib/proxysql
+    cpus: "0.5"
+    mem_limit: 256m
+    networks:
+      - esports_net
+
+  redis:
+    image: redis:7
+    container_name: esports-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    cpus: "0.5"
+    mem_limit: 256m
+    networks:
+      - esports_net
+
+volumes:
+  mysql_primary_data:
+  mysql_replica_1_data:
+  mysql_replica_2_data:
+  proxysql_data:
+
+networks:
+  esports_net:
+    name: esports_net

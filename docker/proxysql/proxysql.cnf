@@ -1,0 +1,71 @@
+# ProxySQL sandbox config — passwords match docker/.env.example (local only).
+datadir="/var/lib/proxysql"
+errorlog="/var/lib/proxysql/proxysql.log"
+
+admin_variables=
+{
+    admin_credentials="admin:adminpass"
+    mysql_ifaces="0.0.0.0:6032"
+}
+
+mysql_variables=
+{
+    threads=4
+    max_connections=1000
+    default_query_delay=0
+    default_query_timeout=36000000
+    have_compress=true
+    poll_timeout=2000
+    interfaces="0.0.0.0:6033"
+    default_schema="esports_db"
+    server_version="8.4.0"
+    connect_timeout_server=10000
+    monitor_username="monitor"
+    monitor_password="monitorpass"
+    monitor_history=60000
+    monitor_connect_interval=20000
+    monitor_ping_interval=10000
+    monitor_read_only_interval=1500
+    ping_interval_server_msec=10000
+    commands_stats=true
+    sessions_sort=true
+}
+
+mysql_servers =
+(
+    { address="mysql-primary",   port=3306, hostgroup=10, max_connections=200, weight=1000, comment="writer" },
+    { address="mysql-replica-1", port=3306, hostgroup=20, max_connections=200, weight=1000, comment="reader" },
+    { address="mysql-replica-2", port=3306, hostgroup=20, max_connections=200, weight=1000, comment="reader" }
+)
+
+mysql_users =
+(
+    { username="esports", password="esportspass", default_hostgroup=10, transaction_persistent=1, active=1, max_connections=1000 },
+    { username="root",    password="rootpass",    default_hostgroup=10, transaction_persistent=1, active=1, max_connections=100 }
+)
+
+# Writes (and SELECT ... FOR UPDATE) → HG 10 (primary). Other SELECTs → HG 20 (replicas).
+mysql_query_rules =
+(
+    {
+        rule_id=1
+        active=1
+        match_pattern="^SELECT.*FOR UPDATE"
+        destination_hostgroup=10
+        apply=1
+    },
+    {
+        rule_id=2
+        active=1
+        match_pattern="^SELECT"
+        destination_hostgroup=20
+        apply=1
+    },
+    {
+        rule_id=3
+        active=1
+        match_pattern=".*"
+        destination_hostgroup=10
+        apply=1
+    }
+)
