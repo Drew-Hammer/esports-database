@@ -1,0 +1,157 @@
+#!/bin/bash
+set -euo pipefail
+exec > >(tee /var/log/esports-bootstrap.log) 2>&1
+export DEBIAN_FRONTEND=noninteractive
+
+REGION="${region}"
+WRITER="${writer_address}"
+BUCKET="${schema_bucket}"
+SCHEMA_KEY="${schema_key}"
+SEED_KEY="${seed_key}"
+SSM_MASTER="${ssm_master}"
+SSM_APP="${ssm_app}"
+SSM_MONITOR="${ssm_monitor}"
+SSM_ADMIN="${ssm_admin}"
+MASTER_USER="${master_username}"
+PROXY_MAX="${proxy_max_connections}"
+SERVER_MAX="${server_pool_connections}"
+THREADS="${proxy_threads}"
+
+apt-get update
+apt-get install -y awscli default-mysql-client curl ca-certificates wget
+snap install amazon-ssm-agent --classic || true
+systemctl enable --now snap.amazon-ssm-agent.amazon-ssm-agent.service || true
+
+get_param() {
+  aws ssm get-parameter --region "$REGION" --name "$1" --with-decryption --query Parameter.Value --output text
+}
+
+MASTER_PASS="$(get_param "$SSM_MASTER")"
+APP_PASS="$(get_param "$SSM_APP")"
+MONITOR_PASS="$(get_param "$SSM_MONITOR")"
+ADMIN_PASS="$(get_param "$SSM_ADMIN")"
+
+cat > /root/.my.cnf <<EOF
+[client]
+host=$WRITER
+user=$MASTER_USER
+password=$MASTER_PASS
+EOF
+chmod 600 /root/.my.cnf
+
+for _ in $(seq 1 60); do
+  if mysqladmin --defaults-extra-file=/root/.my.cnf ping --silent; then
+    break
+  fi
+  sleep 10
+done
+
+tables=$(mysql --defaults-extra-file=/root/.my.cnf -Nse "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='esports_db' AND table_name='GAME'" || true)
+if [ "$tables" != "1" ]; then
+  aws s3 cp "s3://$BUCKET/$SCHEMA_KEY" /tmp/esports_schema.sql --region "$REGION"
+  aws s3 cp "s3://$BUCKET/$SEED_KEY" /tmp/seed.sql --region "$REGION"
+  mysql --defaults-extra-file=/root/.my.cnf < /tmp/esports_schema.sql
+  mysql --defaults-extra-file=/root/.my.cnf < /tmp/seed.sql
+fi
+
+mysql --defaults-extra-file=/root/.my.cnf <<SQL
+CREATE USER IF NOT EXISTS 'monitor'@'%' IDENTIFIED BY '$MONITOR_PASS';
+ALTER USER 'monitor'@'%' IDENTIFIED BY '$MONITOR_PASS';
+GRANT REPLICATION CLIENT ON *.* TO 'monitor'@'%';
+CREATE USER IF NOT EXISTS 'esports'@'%' IDENTIFIED BY '$APP_PASS';
+ALTER USER 'esports'@'%' IDENTIFIED BY '$APP_PASS';
+GRANT SELECT, INSERT, UPDATE, DELETE ON esports_db.* TO 'esports'@'%';
+FLUSH PRIVILEGES;
+SQL
+
+wget -O /tmp/proxysql.deb https://github.com/sysown/proxysql/releases/download/v2.6.3/proxysql_2.6.3-ubuntu22_amd64.deb
+dpkg -i /tmp/proxysql.deb || apt-get install -f -y
+systemctl stop proxysql || true
+
+cat > /etc/proxysql.cnf <<EOF
+datadir="/var/lib/proxysql"
+errorlog="/var/lib/proxysql/proxysql.log"
+
+admin_variables=
+{
+    admin_credentials="admin:$ADMIN_PASS"
+    mysql_ifaces="127.0.0.1:6032"
+}
+
+mysql_variables=
+{
+    threads=$THREADS
+    max_connections=$PROXY_MAX
+    interfaces="0.0.0.0:6033"
+    default_schema="esports_db"
+    server_version="8.0.43"
+    monitor_username="monitor"
+    monitor_password="$MONITOR_PASS"
+    monitor_history=60000
+    monitor_connect_interval=20000
+    monitor_ping_interval=10000
+    monitor_read_only_interval=1500
+}
+
+mysql_servers=
+(
+%{ for server in servers ~}
+    { address="${server.address}", port=3306, hostgroup=${server.hostgroup}, max_connections=$SERVER_MAX, weight=1000, comment="${server.comment}" },
+%{ endfor ~}
+)
+
+mysql_users=
+(
+    { username="esports", password="$APP_PASS", default_hostgroup=10, transaction_persistent=1, active=1, max_connections=$PROXY_MAX }
+)
+
+mysql_query_rules=
+(
+    { rule_id=1, active=1, match_pattern="^SELECT.*FOR UPDATE", destination_hostgroup=10, apply=1 },
+    { rule_id=2, active=1, match_pattern="^SELECT", destination_hostgroup=20, apply=1 },
+    { rule_id=3, active=1, match_pattern=".*", destination_hostgroup=10, apply=1 }
+)
+EOF
+
+rm -rf /var/lib/proxysql/*
+mkdir -p /var/lib/proxysql
+systemctl enable proxysql
+systemctl start proxysql
+
+cat > /root/.proxysql.cnf <<EOF
+[client]
+host=127.0.0.1
+port=6032
+user=admin
+password=$ADMIN_PASS
+EOF
+chmod 600 /root/.proxysql.cnf
+
+cat > /usr/local/bin/proxysql-metrics.sh <<'EOS'
+#!/bin/bash
+set -eu
+TOKEN=$(curl -sX PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600")
+ID=$(curl -sH "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/instance-id)
+VAL=$(mysql --defaults-extra-file=/root/.proxysql.cnf -Nse "SELECT Variable_Value FROM stats_mysql_global WHERE Variable_Name='Client_Connections_connected';")
+aws cloudwatch put-metric-data --region ${region} --namespace Esports/ProxySQL --metric-name ClientConnections --value "$VAL" --dimensions InstanceId="$ID"
+EOS
+chmod 755 /usr/local/bin/proxysql-metrics.sh
+
+cat > /etc/systemd/system/proxysql-metrics.service <<'EOS'
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/proxysql-metrics.sh
+EOS
+
+cat > /etc/systemd/system/proxysql-metrics.timer <<'EOS'
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60
+Unit=proxysql-metrics.service
+[Install]
+WantedBy=timers.target
+EOS
+
+systemctl daemon-reload
+systemctl enable --now proxysql-metrics.timer
+touch /var/lib/esports-bootstrap-complete

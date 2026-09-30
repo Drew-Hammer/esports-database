@@ -42,7 +42,7 @@ cd benchmarks/bench-app
 go run ./cmd/bench-app
 ```
 
-Listens on `:8080`. Override with `HTTP_ADDR`, `MYSQL_DSN`, or `REDIS_ADDR`.
+Listens on `:8080`. Override with `HTTP_ADDR`, `MYSQL_DSN`, or `REDIS_ADDR`. `REDIS_PASSWORD` is empty on Docker. Set `REDIS_CLUSTER=1` when the address is an ElastiCache cluster-mode endpoint.
 
 Cacheable responses set `X-Cache: HIT` or `MISS`. The date filter sets `BYPASS` and is left out of the hit-rate gate. Start the harness, then:
 

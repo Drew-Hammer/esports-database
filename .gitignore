@@ -3,3 +3,10 @@ docker/.env
 frontend/node_modules/
 frontend/dist/
 .env.example
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+override.tf
+override.tf.json
+terraform.tfvars

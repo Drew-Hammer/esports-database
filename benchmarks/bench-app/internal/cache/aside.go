@@ -15,12 +15,28 @@ const (
 	FormLimit     = 5
 )
 
-type Aside struct {
-	rdb *redis.Client
+type redisAPI interface {
+	Get(ctx context.Context, key string) *redis.StringCmd
+	Set(ctx context.Context, key string, value any, expiration time.Duration) *redis.StatusCmd
+	Del(ctx context.Context, keys ...string) *redis.IntCmd
+	Ping(ctx context.Context) *redis.StatusCmd
 }
 
-func New(addr string) *Aside {
-	return &Aside{rdb: redis.NewClient(&redis.Options{Addr: addr})}
+type Aside struct {
+	rdb redisAPI
+}
+
+func New(addr, password string, cluster bool) *Aside {
+	if cluster {
+		return &Aside{rdb: redis.NewClusterClient(&redis.ClusterOptions{
+			Addrs:    []string{addr},
+			Password: password,
+		})}
+	}
+	return &Aside{rdb: redis.NewClient(&redis.Options{
+		Addr:     addr,
+		Password: password,
+	})}
 }
 
 func (a *Aside) Ping(ctx context.Context) error {

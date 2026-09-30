@@ -33,7 +33,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	aside := cache.New(env("REDIS_ADDR", "127.0.0.1:6379"))
+	aside := cache.New(env("REDIS_ADDR", "127.0.0.1:6379"), env("REDIS_PASSWORD", ""), env("REDIS_CLUSTER", "") == "1")
 	if err := aside.Ping(ctx); err != nil {
 		log.Fatal(err)
 	}

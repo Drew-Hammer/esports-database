@@ -12,17 +12,9 @@ AWS sizing for the **near-term** SLOs.
 
 This is long-term ÷ 10 on throughput, +15 ms on both latency numbers, 1,000 users.
 
-## Planned files (not created yet)
+## Files
 
-| File | Contents |
-|---|---|
-| `main.tf` | Module calls only |
-| `variables.tf` | Region, name prefix |
-| `outputs.tf` | Proxy endpoint, cache endpoint, replica endpoints (private) |
-| `terraform.tfvars.example` | Example values, no secrets |
-| `backend.tf` | State location (local or S3 — decide at implement time) |
-
-All real resources come from `terraform/modules/*`.
+`main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`, `backend.tf` (local state), and `terraform.tfvars.example`. Resources come from `../modules/*`. Copy the example tfvars, set `client_cidr` to your IP, then `terraform init` and `terraform apply` from this directory. See `../README.md`.
 
 ## Intended capacity
 
