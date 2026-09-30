@@ -51,7 +51,7 @@ Each environment directory will be a thin root module: backend, `tfvars`, and mo
 ## Engine and parameters
 
 - Engine: **MySQL 8.0 on Amazon RDS** (not Aurora, so the Terraform graph stays 1:1 with Docker primary + replicas)
-- Schema applied from `sql/esports_schema.sql` (database **`esports_db`**), then planned `views.sql` / `seed.sql`
+- Schema applied from `sql/esports_schema.sql` (database **`esports_db`**), then `sql/seed.sql`. No views; the same table queries as Docker
 - Parameter group (both environments, values may differ):
   - `innodb_buffer_pool_size` ≈ 75% of instance RAM
   - `max_connections` set for the proxy, not for raw user count

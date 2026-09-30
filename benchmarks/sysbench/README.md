@@ -8,7 +8,7 @@ This claim: the primary, replicas, and proxy can take the raw read/write QPS and
 
 | File | Contents |
 |---|---|
-| `esports_oltp.lua` | Weighted 10:1 mix against planned views / point lookups / inserts into `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game extension), `TEAM_MATCH_STATS` |
+| `esports_oltp.lua` | Weighted 10:1 mix of the table queries in `sql/README.md`, plus inserts into `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game extension), `TEAM_MATCH_STATS` |
 | `run_short_term.sh` | 10k read/s, 1k write/s, 1,000 threads |
 | `run_long_term.sh` | 100k read/s, 10k write/s, 10,000 threads |
 | `run_sandbox.sh` | Low QPS against Docker (`localhost:6033`) — shape check only |

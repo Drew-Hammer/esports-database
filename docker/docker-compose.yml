@@ -20,7 +20,8 @@ services:
       - ./mysql/primary.cnf:/etc/mysql/conf.d/primary.cnf:ro
       - ./mysql/init/01_repl_monitor.sql:/docker-entrypoint-initdb.d/01_repl_monitor.sql:ro
       - ../sql/esports_schema.sql:/docker-entrypoint-initdb.d/02_esports_schema.sql:ro
-      - ./mysql/init/03_app_user.sql:/docker-entrypoint-initdb.d/03_app_user.sql:ro
+      - ../sql/seed.sql:/docker-entrypoint-initdb.d/03_seed.sql:ro
+      - ./mysql/init/03_app_user.sql:/docker-entrypoint-initdb.d/04_app_user.sql:ro
       - mysql_primary_data:/var/lib/mysql
     healthcheck:
       test:

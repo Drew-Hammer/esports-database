@@ -63,7 +63,7 @@ No ProxySQL, no replica.
 
 1. k6 → HTTP `GET /tournaments/7/standings`
 2. bench-app → Redis `GET tournament:7:standings` (empty)
-3. bench-app → ProxySQL → replica `SELECT ...` (from `v_tournament_standings` / `TOURNAMENT_TEAM` placement)
+3. bench-app → ProxySQL → replica `SELECT` `TOURNAMENT_TEAM` joined to `TEAM` for that tournament
 4. bench-app → Redis `SET tournament:7:standings` (so the next GET hits)
 5. bench-app → HTTP `200` + body back to k6
 
@@ -130,7 +130,7 @@ Redis's single-threaded command execution means invalidation deletes and concurr
 
 | Path | Purpose |
 |---|---|
-| `sql/` | Schema, indexes, views, seed data |
+| `sql/` | Schema, indexes, seed data. Reads are queries on those tables, not views |
 | `docker/` | Sandbox of the scaling shape (local containers) |
 | `terraform/` | AWS topology at short-term and long-term capacity |
 | `terraform/short-term/` | 10k / 1k QPS tier |
@@ -152,10 +152,9 @@ Each directory has a spec README. Implementation comes later.
 
 ## Open items
 
-- Reporting views (`sql/views.sql`) and large deterministic seed (`sql/seed.sql`) are still planned; schema + indexes + initial games already exist.
 - Whether Terraform will ever be applied to a real AWS account, or stay as an infrastructure spec.
 - Specific TTL values per cached entity (standings, scoreboards, form, season averages) — set during `benchmarks/bench-app/` implementation.
 
 ## What is not in this repo yet
 
-Schema SQL exists (`sql/esports_schema.sql`). Still missing: Compose file, Terraform `.tf` files, `views.sql` / `seed.sql`, Go harness, k6 and sysbench scripts. Specs in each directory list the files that will be added when implementation starts.
+Schema, seed, and the Docker sandbox exist. Reads hit seeded tables directly (no `views.sql`). Still missing: Terraform `.tf` files, the Go harness, and the k6 and sysbench scripts.

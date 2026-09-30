@@ -74,8 +74,9 @@ Long-term override (replicas 3–5): not written yet.
 | `mysql/replica.cnf` | Reader GTID settings (`skip_replica_start`; no `read_only` in conf — that breaks first boot) |
 | `mysql/replica-setup.sh` | One-shot job: GTID `CHANGE REPLICATION SOURCE` + `START REPLICA` on both replicas |
 | `mysql/init/01_repl_monitor.sql` | `repl` + `monitor` users (primary first boot) |
-| `mysql/init/03_app_user.sql` | `esports` app user after schema |
 | `../sql/esports_schema.sql` | Mounted as `02_…` on primary init |
+| `../sql/seed.sql` | Mounted as `03_seed.sql` on primary init |
+| `mysql/init/03_app_user.sql` | Mounted as `04_…`; `esports` app user after schema and seed |
 | `proxysql/proxysql.cnf` | HG 10 writer, HG 20 readers, query rules |
 
 Compose project name: `esports`.
@@ -88,7 +89,7 @@ Compose project name: `esports`.
 - Role: only writer
 - Binary logging on, `gtid_mode=ON`, `enforce_gtid_consistency=ON`
 - Database **`esports_db`** (from `sql/esports_schema.sql` on first boot)
-- Init order: repl/monitor users → schema → `esports` app user
+- Init order: repl/monitor users → schema → seed → `esports` app user
 - Exposed on host `3306` for Workbench / debugging (sysbench should use ProxySQL)
 
 ### mysql-replica-N

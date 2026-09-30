@@ -38,10 +38,10 @@ k6  --HTTP-->  bench-app (Go)
 
 | Method | Path | Cache | Miss / write source |
 |---|---|---|---|
-| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` | `v_match_scoreboard` (map-level player stats) |
-| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` | `v_tournament_standings` (`TOURNAMENT_TEAM`) |
-| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` | `v_player_season_averages` |
-| GET | `/teams/{id}/form` | `team:{id}:form` | `v_team_form` |
+| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` | `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` |
+| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` | `TOURNAMENT_TEAM` joined to `TEAM` |
+| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` | `PLAYER_MAP_STATS` for that season |
+| GET | `/teams/{id}/form` | `team:{id}:form` | `MATCH_TEAM` joined to `` `MATCH` `` |
 | GET | `/tournaments/{id}/matches?from=&to=` | none (forced miss) | `` `MATCH` `` by `tournament_id` + `match_date` |
 | POST | `/matches` | write + `DEL` related keys | inserts `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game extension), `TEAM_MATCH_STATS` |
 
