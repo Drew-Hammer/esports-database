@@ -10,9 +10,9 @@ AWS sizing for the **target** SLOs. Same graph as short-term: bigger boxes, more
 | P95 latency | < 25 ms |
 | Concurrent users | 10,000 |
 
-## Planned files (not created yet)
+## Files
 
-Same layout as `../short-term/`: `main.tf`, `variables.tf`, `outputs.tf`, `terraform.tfvars.example`, `backend.tf`. Different `tfvars` only.
+Same layout as `../short-term/`. Defaults in `variables.tf` are the long-term sizes. `terraform plan` fails until `i_accept_long_term_cost = true`.
 
 ## Intended capacity
 

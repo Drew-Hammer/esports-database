@@ -23,25 +23,42 @@ k6  --HTTP-->  bench-app (Go)
                   |-- POST write --> ProxySQL --> primary --> DEL keys --> 201
 ```
 
-## Planned files (not created yet)
+## Files
 
-| File | Contents |
-|---|---|
-| `cmd/bench-app/main.go` | HTTP server, Redis client, MySQL client via ProxySQL |
-| `internal/cache/` | cache-aside + TTL + invalidation |
-| `k6/mix.js` | Weighted 10:1 mix (same table as `../README.md`) |
-| `k6/run_short_term.sh` | 10k / 1k, 1,000 VUs, latency gates |
-| `k6/run_long_term.sh` | 100k / 10k, 10,000 VUs, latency gates |
-| `k6/run_sandbox.sh` | Low QPS against Docker — shape check only |
+| File | Status | Contents |
+|---|---|---|
+| `cmd/bench-app/main.go` | **exists** | HTTP server, Redis client, MySQL client via ProxySQL |
+| `internal/cache/` | **exists** | cache-aside + TTL + invalidation |
+| `internal/store/` | **exists** | table queries and match insert |
+| `k6/mix.js` | **exists** | Weighted mix (same table as `../README.md`) |
+| `k6/run_sandbox.sh` | **exists** | 20 events/s, 5 VUs, 30 seconds — shape check only |
+| `k6/run_short_term.sh` | **exists** | 20k events/s, 1,000 VUs, avg < 25 ms, P95 < 40 ms, hit rate > 80% |
+| `k6/run_long_term.sh` | **exists** | 200k events/s, 10,000 VUs, avg < 10 ms, P95 < 25 ms, hit rate > 80% |
 
-## Routes (when implemented)
+Run against the Docker sandbox (ProxySQL `:6033`, Redis `:6379`):
+
+```bash
+cd benchmarks/bench-app
+go run ./cmd/bench-app
+```
+
+Listens on `:8080`. Override with `HTTP_ADDR`, `MYSQL_DSN`, or `REDIS_ADDR`. `REDIS_PASSWORD` is empty on Docker. Set `REDIS_CLUSTER=1` when the address is an ElastiCache cluster-mode endpoint.
+
+Cacheable responses set `X-Cache: HIT` or `MISS`. The date filter sets `BYPASS` and is left out of the hit-rate gate. Start the harness, then:
+
+```bash
+cd benchmarks/bench-app/k6
+./run_sandbox.sh
+```
+
+## Routes
 
 | Method | Path | Cache | Miss / write source |
 |---|---|---|---|
-| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` | `v_match_scoreboard` (map-level player stats) |
-| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` | `v_tournament_standings` (`TOURNAMENT_TEAM`) |
-| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` | `v_player_season_averages` |
-| GET | `/teams/{id}/form` | `team:{id}:form` | `v_team_form` |
+| GET | `/matches/{id}/scoreboard` | `match:{id}:scoreboard` | `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` |
+| GET | `/tournaments/{id}/standings` | `tournament:{id}:standings` | `TOURNAMENT_TEAM` joined to `TEAM` |
+| GET | `/players/{id}/season/{sid}` | `player:{id}:season:{sid}` | `PLAYER_MAP_STATS` for that season |
+| GET | `/teams/{id}/form` | `team:{id}:form` | `MATCH_TEAM` joined to `` `MATCH` `` |
 | GET | `/tournaments/{id}/matches?from=&to=` | none (forced miss) | `` `MATCH` `` by `tournament_id` + `match_date` |
 | POST | `/matches` | write + `DEL` related keys | inserts `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (+ game extension), `TEAM_MATCH_STATS` |
 

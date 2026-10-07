@@ -33,25 +33,46 @@ No Kubernetes, no ECS, no production API. bench-app is a Go benchmark harness, n
 
 Details and instance classes live in each environment spec.
 
-## Planned files (not created yet)
+## Files
 
-Shared, when implementation starts:
+Shared modules. Each environment directory is a thin root: provider pin, local backend, `tfvars` example, and module calls. Sizing lives in that directory's `variables.tf`.
 
-| File | Contents |
+| Path | Contents |
 |---|---|
-| `versions.tf` | `terraform` + `hashicorp/aws` pins |
-| `modules/network/` | VPC, subnets, NAT (if needed), SG skeleton |
-| `modules/mysql/` | writer, replicas, parameter group, subnet group |
-| `modules/proxy/` | ProxySQL on EC2, SG, config |
-| `modules/cache/` | ElastiCache subnet group + replication group |
+| `modules/network/` | VPC, public + private subnets, security groups. No NAT: the proxy has a public IP, the databases do not. |
+| `modules/mysql/` | Multi-AZ writer, replicas, gp3, parameter group, passwords in SSM |
+| `modules/proxy/` | ProxySQL on EC2, schema/seed upload, first-boot load |
+| `modules/cache/` | ElastiCache Redis 7 |
 | `modules/observability/` | CloudWatch alarms + dashboard |
+| `short-term/` | 2 replicas, single Redis node |
+| `long-term/` | 5 replicas, 3-shard Redis. Plan is blocked until `i_accept_long_term_cost = true` |
 
-Each environment directory will be a thin root module: backend, `tfvars`, and module calls. **Do not duplicate resource blocks** between `short-term/` and `long-term/`. Difference is variables: instance class, replica count, cache node count, proxy connection settings.
+MySQL stays private. On first boot the proxy instance pulls `sql/esports_schema.sql` and `sql/seed.sql` from a private S3 bucket and loads them, then creates the `esports` and `monitor` users. Passwords are random and stored in SSM Parameter Store. The app user is `esports`, not `esportspass`.
+
+```bash
+cd terraform/short-term
+cp terraform.tfvars.example terraform.tfvars
+# set client_cidr to your public IP /32
+terraform init
+terraform plan
+terraform apply
+terraform destroy
+```
+
+About $2–3 per hour while short-term exists. Destroy it when the run is done. Do not apply `long-term/` for a class demo.
+
+After apply, read the password and start the harness on the proxy (SSM Session Manager, or SSH if you set `ssh_public_key`):
+
+```bash
+aws ssm get-parameter --name /esports-short/db/app_password --with-decryption --query Parameter.Value --output text
+```
+
+Point sysbench at the proxy public IP, port 6033, user `esports`. On the proxy host, bench-app uses `127.0.0.1:6033` and the cache address from the `cache_address` output. Set `REDIS_CLUSTER=1` only for the long-term cache.
 
 ## Engine and parameters
 
 - Engine: **MySQL 8.0 on Amazon RDS** (not Aurora, so the Terraform graph stays 1:1 with Docker primary + replicas)
-- Schema applied from `sql/esports_schema.sql` (database **`esports_db`**), then planned `views.sql` / `seed.sql`
+- Schema applied from `sql/esports_schema.sql` (database **`esports_db`**), then `sql/seed.sql`. No views; the same table queries as Docker
 - Parameter group (both environments, values may differ):
   - `innodb_buffer_pool_size` ≈ 75% of instance RAM
   - `max_connections` set for the proxy, not for raw user count

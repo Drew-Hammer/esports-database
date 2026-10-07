@@ -1,0 +1,6 @@
+region                   = "us-east-1"
+client_cidr              = "203.0.113.10/32"
+i_accept_long_term_cost  = false
+
+# Flip the line above to true only for a real run.
+# Destroy the stack when the benchmark finishes.

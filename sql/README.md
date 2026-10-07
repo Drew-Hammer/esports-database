@@ -1,6 +1,6 @@
 # sql/
 
-MySQL schema, indexes, views, and seed data. This directory is the database itself. Docker and Terraform only host it.
+MySQL schema, indexes, and seed data. This directory is the database itself. Docker and Terraform only host it.
 
 **Source of truth for the data model:** `esports_schema.sql`.
 
@@ -9,7 +9,7 @@ MySQL schema, indexes, views, and seed data. This directory is the database itse
 Throughput and latency are won or lost here first.
 
 - Every foreign key used in joins gets an index. Unindexed joins will miss the P95 budgets immediately.
-- Read-heavy views (standings, player form, tournament results) must be cacheable: stable keys, no wide scans.
+- Read queries (standings, scoreboard, player averages, team form) must stay point lookups or small indexed joins. No saved views. Wide scans miss the P95 budgets.
 - Write path stays narrow: inserts into `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (plus optional game-specific extension row), and `TEAM_MATCH_STATS`. Avoid triggers that write to many tables per event.
 - Seed data must be large enough that benchmark queries are not accidentally hitting a tiny in-memory working set. A 20-row demo will “pass” latency and prove nothing.
 
@@ -18,10 +18,10 @@ Throughput and latency are won or lost here first.
 | File | Status | Contents |
 |---|---|---|
 | `esports_schema.sql` | **exists** | `CREATE DATABASE esports_db`, all tables, FKs, checks, secondary indexes, initial `GAME` rows (VALORANT, Rainbow Six Siege, Counter-Strike 2) |
-| `views.sql` | planned | Reporting views used by benchmarks and as cache source queries |
-| `seed.sql` | planned | Deterministic sample data large enough for SLO benchmarks |
+| `generate_mock_data.py` | **exists** | Writes `seed.sql` with `random.seed(4560)` |
+| `seed.sql` | **exists** | Deterministic mock rows. Docker primary init mounts it after the schema |
 
-Apply order when Docker boots: `esports_schema.sql`, then `views.sql`, then `seed.sql`. Engine: MySQL 8, InnoDB, `utf8mb4_0900_ai_ci`. Database name: **`esports_db`**.
+Apply order when Docker boots: `esports_schema.sql`, then `seed.sql`. Engine: MySQL 8, InnoDB, `utf8mb4_0900_ai_ci`. Database name: **`esports_db`**. There is no `views.sql`. sysbench and bench-app query these tables directly.
 
 ## Schema (matches `esports_schema.sql`)
 
@@ -96,30 +96,34 @@ Write bottleneck at 1k–10k writes/s: `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`,
 | `idx_player_map_stats_player` | `PLAYER_MAP_STATS(player_id)` |
 | `idx_player_map_stats_team` | `PLAYER_MAP_STATS(team_id)` |
 
-If a benchmark query uses a filter that is not covered (including unique/PK paths), add an index rather than widening the query. Likely additions when `views.sql` lands: composite `(tournament_id, match_date)` on `` `MATCH` `` if standings/date filters need it; covering indexes for view joins.
+If a benchmark query uses a filter that is not covered (including unique/PK paths), add an index rather than widening the query. The match-list filter uses `` `MATCH`(tournament_id, match_date) ``; add that composite if the existing single-column indexes are not enough.
 
-## Views (planned in `views.sql` — cache sources)
+## Read queries (cache sources)
 
-| View | Question | Cache key |
+No views. bench-app and sysbench run these `SELECT`s against seeded tables. Cache keys stay the same.
+
+| Question | Tables | Cache key |
 |---|---|---|
-| `v_tournament_standings` | `TOURNAMENT_TEAM` placement + team names | `tournament:{id}:standings` |
-| `v_player_season_averages` | player averages in a season (from `PLAYER_MAP_STATS` via match → tournament → season) | `player:{id}:season:{id}` |
-| `v_team_form` | last N matches for a team (via `MATCH_TEAM`) | `team:{id}:form` |
-| `v_match_scoreboard` | teams + players/stats for one match (via `MATCH_TEAM` / `MATCH_MAP` / `PLAYER_MAP_STATS`) | `match:{id}:scoreboard` |
+| Tournament standings | `TOURNAMENT_TEAM` joined to `TEAM` on `tournament_id`, ordered by `placement` | `tournament:{id}:standings` |
+| Match scoreboard | `MATCH_TEAM` + `TEAM`, `MATCH_MAP` + `MAP`, `PLAYER_MAP_STATS` + `PLAYER` for one `match_id` | `match:{id}:scoreboard` |
+| Player season averages | `AVG` of kills/deaths/assists in `PLAYER_MAP_STATS`, joined through `MATCH_MAP` → `` `MATCH` `` → `TOURNAMENT` where `player_id` and `season_id` match | `player:{id}:season:{id}` |
+| Team recent form | `MATCH_TEAM` joined to `` `MATCH` `` for one `team_id`, latest `match_date` first, limited to the last N rows | `team:{id}:form` |
+| Matches in a date window | `` `MATCH` `` filtered by `tournament_id` and `match_date` | none (forced miss) |
 
-Views are read models. They are not write targets. sysbench hits them as SQL. bench-app hits them on a Redis miss.
+These are read models only. Writes still `INSERT` into `` `MATCH` ``, `MATCH_TEAM`, `MATCH_MAP`, `PLAYER_MAP_STATS` (plus the matching game-specific row), and `TEAM_MATCH_STATS`.
 
-## Seed requirements
+## Seed (what `generate_mock_data.py` writes)
 
-`esports_schema.sql` already inserts the three games. `seed.sql` must add enough volume that indexes matter:
+`esports_schema.sql` inserts the three games. `seed.sql` then inserts:
 
-- ≥ 2 seasons per game (or mixed coverage across the three titles)
-- ≥ 20 organizations, ≥ 40 teams, ≥ 200 players
-- ≥ 8 tournaments, ≥ 400 matches
-- `MATCH_MAP` + `PLAYER_MAP_STATS` (+ correct game-specific extension) for played maps
-- `TEAM_MATCH_STATS` / `MATCH_TEAM` for every participating team
+- 6 maps per game
+- 8 organizations and 8 teams per game (24 teams)
+- 5 players per team (120 players) plus `PLAYER_TEAM` rows
+- 2 seasons per game, 2 tournaments per season (12 tournaments)
+- 4 matches per tournament (48 matches), each with 2 maps, map stats, and team match stats
+- 3 awards and one `PLAYER_AWARD` per tournament
 
-Use fixed IDs / deterministic names so benchmark scripts can address known keys.
+IDs are deterministic (`random.seed(4560)`), so benchmark scripts can use fixed keys such as team 1 and tournament 1.
 
 ## Out of scope here
 
