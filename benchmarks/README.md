@@ -13,7 +13,7 @@ Docker is a sandbox of the shape. Official pass/fail is against Terraform-sized 
 
 ## Targets
 
-Same table as the root README.
+Same table as [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 | Tier | Read/s | Write/s | Avg | P95 | Concurrent |
 |---|---|---|---|---|---|
