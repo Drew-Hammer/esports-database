@@ -1,0 +1,28 @@
+Apply complete! Resources: 11 added, 1 changed, 0 destroyed.
+
+Outputs:
+
+app_password_parameter = "/esports-short/db/app_password"
+app_username = "esports"
+cache_address = "esports-short-cache.ug8nu4.ng.0001.use1.cache.amazonaws.com:6379"
+cache_cluster_mode = false
+dashboard_name = "esports-short-esports"
+master_password_parameter = "/esports-short/db/master_password"
+master_username = "esports_admin"
+proxy_admin_password_parameter = "/esports-short/proxy/admin_password"
+proxy_public_ip = "34.199.76.209"
+replica_addresses = [
+  "esports-short-replica-1.cyvwuwk0wimr.us-east-1.rds.amazonaws.com",
+  "esports-short-replica-2.cyvwuwk0wimr.us-east-1.rds.amazonaws.com",
+]
+writer_address = "esports-short-writer.cyvwuwk0wimr.us-east-1.rds.amazonaws.com"
+drewhammer@Drews-Macbook-Pro-16 short-term % 
+
+
+
+
+sudo apt-get update
+sudo apt-get install -y sysbench
+curl -o /tmp/esports_oltp.lua 'https://esports-short-schema-869935112824.s3.us-east-1.amazonaws.com/esports_oltp.lua?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIA4VDBMMJ4LDP7KFKK%2F20261027%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261027T232336Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host&X-Amz-Signature=5823f7027bbf65c46f90204255886ec72e0b1d0c24de44a1f76f37ebd0792a0f'
+PASS=$(aws ssm get-parameter --region us-east-1 --name /esports-short/db/app_password --with-decryption --query Parameter.Value --output text)
+sudo bash -c "ulimit -n 65535; cd /tmp; sysbench esports_oltp.lua --db-driver=mysql --mysql-host=127.0.0.1 --mysql-port=6033 --mysql-user=esports --mysql-password='$PASS' --mysql-db=esports_db --mysql-ssl=off --threads=1000 --rate=20000 --time=600 --report-interval=10 run"

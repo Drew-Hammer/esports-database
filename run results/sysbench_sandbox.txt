@@ -1,0 +1,43 @@
+sysbench 1.0.20 (using system LuaJIT 2.1.1788856981)
+
+Running the test with following options:
+Number of threads: 16
+Report intermediate results every 5 second(s)
+Initializing random number generator from current time
+
+
+Initializing worker threads...
+
+Threads started!
+
+[ 5s ] thds: 16 tps: 1252.29 qps: 4457.95 (r/w/o: 2885.70/1456.14/116.12) lat (ms,95%): 0.00 err/s: 0.00 reconn/s: 0.00
+[ 10s ] thds: 16 tps: 1223.17 qps: 4591.99 (r/w/o: 2904.48/1562.27/125.24) lat (ms,95%): 0.00 err/s: 0.00 reconn/s: 0.00
+[ 15s ] thds: 16 tps: 1241.03 qps: 4534.35 (r/w/o: 2904.19/1509.72/120.44) lat (ms,95%): 0.00 err/s: 0.00 reconn/s: 0.00
+[ 20s ] thds: 16 tps: 1227.37 qps: 4574.76 (r/w/o: 2881.27/1568.31/125.18) lat (ms,95%): 0.00 err/s: 0.00 reconn/s: 0.00
+[ 25s ] thds: 16 tps: 1248.46 qps: 4540.21 (r/w/o: 2914.33/1505.67/120.21) lat (ms,95%): 0.00 err/s: 0.00 reconn/s: 0.00
+[ 30s ] thds: 16 tps: 1199.83 qps: 4568.39 (r/w/o: 2859.51/1581.51/127.36) lat (ms,95%): 0.00 err/s: 0.00 reconn/s: 0.00
+SQL statistics:
+    queries performed:
+        read:                            86792
+        write:                           45975
+        other:                           3678
+        total:                           136445
+    transactions:                        36979  (1229.78 per sec.)
+    queries:                             136445 (4537.65 per sec.)
+    ignored errors:                      0      (0.00 per sec.)
+    reconnects:                          0      (0.00 per sec.)
+
+General statistics:
+    total time:                          30.0694s
+    total number of events:              36979
+
+Latency (ms):
+         min:                                    0.30
+         avg:                                   13.00
+         max:                                  263.73
+         95th percentile:                        0.00
+         sum:                               480723.34
+
+Threads fairness:
+    events (avg/stddev):           2311.1875/91.64
+    execution time (avg/stddev):   30.0452/0.01

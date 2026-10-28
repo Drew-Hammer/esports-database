@@ -45,19 +45,20 @@ mysql_users =
 )
 
 # Writes (and SELECT ... FOR UPDATE) → HG 10 (primary). Other SELECTs → HG 20 (replicas).
+# Match the digest: the Lua strings start with a newline, so ^SELECT on the raw text never matches.
 mysql_query_rules =
 (
     {
         rule_id=1
         active=1
-        match_pattern="^SELECT.*FOR UPDATE"
+        match_digest="^SELECT.*FOR UPDATE"
         destination_hostgroup=10
         apply=1
     },
     {
         rule_id=2
         active=1
-        match_pattern="^SELECT"
+        match_digest="^SELECT"
         destination_hostgroup=20
         apply=1
     },
