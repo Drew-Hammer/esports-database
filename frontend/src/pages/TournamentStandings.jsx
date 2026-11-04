@@ -1,7 +1,12 @@
 import { useParams } from 'react-router-dom'
+import NoGameData from '../components/NoGameData.jsx'
 
-export default function TournamentStandings() {
+export default function TournamentStandings({ selectedGame }) {
   const { id } = useParams()
+
+  if (selectedGame !== 'valorant') {
+    return <NoGameData selectedGame={selectedGame} />
+  }
 
   const standings = [
     { place: 1, team: 'Quantum Guard', prize: 10000 },

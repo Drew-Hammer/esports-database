@@ -219,3 +219,640 @@ h1 {
   color: #777;
   font-size: 0.85rem;
 }
+
+
+/* Match Scoreboard */
+.scoreboard-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-top: 2.5rem;
+}
+
+.match-card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 2rem;
+  margin-bottom: 3rem;
+  text-align: center;
+}
+
+.match-status {
+  display: inline-block;
+  background: #eff6ff;
+  color: #2563eb;
+  padding: 0.4rem 1rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 2rem;
+}
+
+.match-teams {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 1rem;
+}
+
+.match-team {
+  flex: 1;
+}
+
+.match-team h2 {
+  font-size: 1.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.winner-label {
+  color: #16a34a;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.match-score {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 3rem;
+  font-weight: 700;
+}
+
+.winning-score {
+  color: #2563eb;
+}
+
+.score-divider {
+  color: #9ca3af;
+}
+
+.section-title {
+  margin-bottom: 1.5rem;
+}
+
+@media (max-width: 700px) {
+  .match-teams {
+    flex-direction: column;
+  }
+
+  .match-score {
+    font-size: 2.5rem;
+  }
+
+  .match-card {
+    padding: 1.5rem;
+  }
+
+  .scoreboard-page .standings-card {
+    overflow-x: auto;
+  }
+}
+
+
+
+/* Player Season Averages */
+.player-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-top: 2.5rem;
+}
+
+.player-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 2rem;
+  margin-bottom: 3rem;
+}
+
+.player-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.player-details h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+}
+
+.player-details p {
+  color: #555;
+  margin: 0 0 0.75rem;
+}
+
+.player-season {
+  display: inline-block;
+  background: #eff6ff;
+  color: #2563eb;
+  padding: 0.3rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.player-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.25rem;
+  margin-bottom: 3rem;
+}
+
+.player-stat-card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.player-stat-card p {
+  color: #555;
+  font-size: 0.9rem;
+  margin: 0 0 0.75rem;
+}
+
+.player-stat-card h2 {
+  font-size: 2rem;
+  margin: 0;
+  color: #2563eb;
+}
+
+@media (max-width: 800px) {
+  .player-stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .player-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .player-profile-card {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .player-page .standings-card {
+    overflow-x: auto;
+  }
+}
+
+
+
+/* Team Recent Form */
+.team-form-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-top: 2.5rem;
+}
+
+.team-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 2rem;
+  margin-bottom: 3rem;
+}
+
+.team-profile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 2rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.team-profile-card h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+}
+
+.team-profile-card p {
+  color: #555;
+  margin: 0;
+}
+
+.team-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.25rem;
+  margin-bottom: 3rem;
+}
+
+.team-stat-card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.team-stat-card p {
+  color: #555;
+  font-size: 0.9rem;
+  margin: 0 0 0.75rem;
+}
+
+.team-stat-card h2 {
+  font-size: 2rem;
+  margin: 0;
+  color: #2563eb;
+}
+
+.recent-form-card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin-bottom: 3rem;
+}
+
+.form-indicators {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.form-result {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+.form-win {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.form-loss {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.form-description {
+  color: #777;
+  font-size: 0.85rem;
+  margin-bottom: 0;
+}
+
+.result-win {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.result-loss {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .team-stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .team-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .team-profile-card {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .team-form-page .standings-card {
+    overflow-x: auto;
+  }
+}
+
+
+
+/* Tournament Matches */
+.tournament-matches-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-top: 2.5rem;
+}
+
+.tournament-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.25rem;
+  margin-bottom: 3rem;
+}
+
+.tournament-summary-card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.tournament-summary-card p {
+  color: #555;
+  font-size: 0.9rem;
+  margin: 0 0 0.75rem;
+}
+
+.tournament-summary-card h2 {
+  color: #2563eb;
+  font-size: 2rem;
+  margin: 0;
+}
+
+.summary-date {
+  display: block;
+  color: #2563eb;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.match-filter-card {
+  display: flex;
+  align-items: end;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.filter-field label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.filter-field input {
+  padding: 0.65rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.clear-filter-button {
+  padding: 0.7rem 1.25rem;
+  border: 1px solid #2563eb;
+  border-radius: 6px;
+  background: white;
+  color: #2563eb;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clear-filter-button:hover {
+  background: #eff6ff;
+}
+
+.match-table-score {
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.status-completed,
+.status-upcoming {
+  display: inline-block;
+  padding: 0.3rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.status-completed {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.status-upcoming {
+  background: #eff6ff;
+  color: #2563eb;
+}
+
+.empty-matches {
+  text-align: center;
+  color: #777;
+  padding: 2rem;
+}
+
+@media (max-width: 800px) {
+  .tournament-summary-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .tournament-summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tournament-matches-page .standings-card {
+    overflow-x: auto;
+  }
+}
+
+
+
+/* Submit Match */
+.submit-match-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-top: 2.5rem;
+}
+
+.submit-match-card {
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 2rem;
+}
+
+.submit-match-card h2 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.submit-description {
+  color: #555;
+  margin-bottom: 2rem;
+}
+
+.submit-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+}
+
+.submit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.submit-field label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.submit-field input,
+.submit-field select {
+  padding: 0.75rem;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font: inherit;
+  background: white;
+  color: #111827;
+  width: 100%;
+}
+
+.submit-field input:focus,
+.submit-field select:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.submit-full-width {
+  grid-column: 1 / -1;
+}
+
+.submit-actions {
+  margin-top: 2rem;
+}
+
+.submit-button {
+  background: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 0.85rem 1.5rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submit-button:hover {
+  background: #1d4ed8;
+}
+
+.submit-message {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.submit-success {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.submit-error {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+@media (max-width: 600px) {
+  .submit-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .submit-match-card {
+    padding: 1.5rem;
+  }
+}
+
+
+
+/* Game Selector */
+.game-selector {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  max-width: 1100px;
+  margin: 0 auto 1.5rem;
+  padding-top: 1rem;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 1.25rem;
+}
+
+.game-selector-button {
+  padding: 0.75rem 1.25rem;
+  background: white;
+  color: #555;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.game-selector-button:hover {
+  background: #eff6ff;
+  border-color: #2563eb;
+}
+
+.game-selector-button.active {
+  background: #2563eb;
+  color: white;
+  border-color: #2563eb;
+}
+
+/* No Game Data */
+.no-game-data {
+  max-width: 1100px;
+  margin: 2rem auto;
+  padding: 4rem 2rem;
+  text-align: center;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.no-game-data h2 {
+  margin-top: 0;
+  color: #111827;
+}
+
+.no-game-data p {
+  color: #555;
+}
+
+@media (max-width: 600px) {
+  .game-selector-button {
+    flex: 1;
+    text-align: center;
+  }
+}
