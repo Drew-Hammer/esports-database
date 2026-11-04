@@ -60,13 +60,15 @@ variable "max_allocated_storage" {
 }
 
 variable "storage_iops" {
-  type    = number
-  default = 3000
+  type        = number
+  default     = 12000
+  description = "gp3 baseline at 400 GiB and above. 3000 is valid only below 400 GiB."
 }
 
 variable "storage_throughput" {
-  type    = number
-  default = 125
+  type        = number
+  default     = 500
+  description = "gp3 baseline MiB/s at 400 GiB and above."
 }
 
 variable "max_connections" {

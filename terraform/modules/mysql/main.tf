@@ -41,8 +41,9 @@ resource "aws_db_parameter_group" "this" {
   family = "mysql8.0"
 
   parameter {
-    name  = "innodb_buffer_pool_size"
-    value = "{DBInstanceClassMemory*3/4}"
+    name         = "innodb_buffer_pool_size"
+    value        = "{DBInstanceClassMemory*3/4}"
+    apply_method = "pending-reboot"
   }
 
   parameter {
@@ -51,8 +52,9 @@ resource "aws_db_parameter_group" "this" {
   }
 
   parameter {
-    name  = "sync_binlog"
-    value = "1"
+    name         = "sync_binlog"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
 
   parameter {
@@ -111,6 +113,9 @@ resource "aws_db_instance" "replica" {
   replicate_source_db    = aws_db_instance.primary.identifier
   instance_class         = var.replica_instance_class
   publicly_accessible    = false
+  storage_encrypted      = true
+  skip_final_snapshot    = true
+  max_allocated_storage  = var.max_allocated_storage
   vpc_security_group_ids = [var.security_group_id]
   parameter_group_name   = aws_db_parameter_group.this.name
   apply_immediately      = true
