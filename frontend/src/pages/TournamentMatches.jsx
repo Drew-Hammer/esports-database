@@ -10,12 +10,6 @@ export default function TournamentMatches({ selectedGameName }) {
   // API uses an exclusive upper bound for `to`.
   const path = `/tournaments/${id}/matches?from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}`
   const { data, loading, error } = useApi(path)
-  const matches = data ?? []
-
-  const completedCount = matches.filter((match) =>
-    String(match.status).toUpperCase().includes('COMPLETE')
-  ).length
-  const upcomingCount = matches.length - completedCount
 
   return (
     <div className="tournament-matches-page">
@@ -24,27 +18,6 @@ export default function TournamentMatches({ selectedGameName }) {
         <h1>Tournament Matches</h1>
         <p className="page-description">Live database results</p>
         <p className="tournament-id">Tournament ID: {id}</p>
-      </div>
-
-      <div className="tournament-summary-grid">
-        <div className="tournament-summary-card">
-          <p>Matches In Range</p>
-          <h2>{matches.length}</h2>
-        </div>
-        <div className="tournament-summary-card">
-          <p>Completed</p>
-          <h2>{completedCount}</h2>
-        </div>
-        <div className="tournament-summary-card">
-          <p>Other</p>
-          <h2>{upcomingCount}</h2>
-        </div>
-        <div className="tournament-summary-card">
-          <p>Date Filter</p>
-          <span className="summary-date">
-            {fromDate} → {toDate}
-          </span>
-        </div>
       </div>
 
       <h2 className="section-title">Match Schedule & Results</h2>
@@ -80,51 +53,78 @@ export default function TournamentMatches({ selectedGameName }) {
       </div>
 
       <ApiState loading={loading} error={error} data={data}>
-        <div className="standings-card">
-          <table className="standings-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Match</th>
-                <th>Round</th>
-                <th>Best Of</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matches.map((match) => (
-                <tr key={match.match_id}>
-                  <td>{String(match.match_date).slice(0, 10)}</td>
-                  <td className="team-name">
-                    <Link to={`/matches/${match.match_id}/scoreboard`}>
-                      #{match.match_id}
-                    </Link>
-                  </td>
-                  <td>{match.match_round}</td>
-                  <td>{match.best_of}</td>
-                  <td>
-                    <span
-                      className={
-                        String(match.status).toUpperCase().includes('COMPLETE')
-                          ? 'status-completed'
-                          : 'status-upcoming'
-                      }
-                    >
-                      {match.status}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-              {matches.length === 0 && (
-                <tr>
-                  <td colSpan="5" className="empty-matches">
-                    No matches found for the selected dates.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {(matches) => {
+          const completedCount = matches.filter((match) =>
+            String(match.status).toUpperCase().includes('COMPLETE')
+          ).length
+          const upcomingCount = matches.length - completedCount
+
+          return (
+            <>
+              <div className="tournament-summary-grid">
+                <div className="tournament-summary-card">
+                  <p>Matches In Range</p>
+                  <h2>{matches.length}</h2>
+                </div>
+                <div className="tournament-summary-card">
+                  <p>Completed</p>
+                  <h2>{completedCount}</h2>
+                </div>
+                <div className="tournament-summary-card">
+                  <p>Other</p>
+                  <h2>{upcomingCount}</h2>
+                </div>
+                <div className="tournament-summary-card">
+                  <p>Date Filter</p>
+                  <span className="summary-date">
+                    {fromDate} → {toDate}
+                  </span>
+                </div>
+              </div>
+
+              <div className="standings-card">
+                <table className="standings-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Match</th>
+                      <th>Round</th>
+                      <th>Best Of</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matches.map((match) => (
+                      <tr key={match.match_id}>
+                        <td>{String(match.match_date).slice(0, 10)}</td>
+                        <td className="team-name">
+                          <Link to={`/matches/${match.match_id}/scoreboard`}>
+                            #{match.match_id}
+                          </Link>
+                        </td>
+                        <td>{match.match_round}</td>
+                        <td>{match.best_of}</td>
+                        <td>
+                          <span
+                            className={
+                              String(match.status)
+                                .toUpperCase()
+                                .includes('COMPLETE')
+                                ? 'status-completed'
+                                : 'status-upcoming'
+                            }
+                          >
+                            {match.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )
+        }}
       </ApiState>
     </div>
   )

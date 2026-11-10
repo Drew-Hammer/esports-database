@@ -40,6 +40,12 @@ func main() {
 
 	app := &server{db: store.New(db), cache: aside}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /games", app.games)
+	mux.HandleFunc("GET /games/{id}/seasons", app.seasons)
+	mux.HandleFunc("GET /games/{id}/tournaments", app.tournaments)
+	mux.HandleFunc("GET /games/{id}/teams", app.teams)
+	mux.HandleFunc("GET /games/{id}/players", app.players)
+	mux.HandleFunc("GET /games/{id}/matches", app.gameMatches)
 	mux.HandleFunc("GET /matches/{id}/scoreboard", app.scoreboard)
 	mux.HandleFunc("GET /tournaments/{id}/standings", app.standings)
 	mux.HandleFunc("GET /players/{id}/season/{sid}", app.season)
@@ -55,6 +61,56 @@ func main() {
 type server struct {
 	db    *store.Store
 	cache *cache.Aside
+}
+
+func (s *server) games(w http.ResponseWriter, r *http.Request) {
+	body, err := s.db.ListGames(r.Context())
+	writeCached(w, body, "BYPASS", err)
+}
+
+func (s *server) seasons(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	body, err := s.db.ListSeasons(r.Context(), id)
+	writeCached(w, body, "BYPASS", err)
+}
+
+func (s *server) tournaments(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	body, err := s.db.ListTournaments(r.Context(), id)
+	writeCached(w, body, "BYPASS", err)
+}
+
+func (s *server) teams(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	body, err := s.db.ListTeams(r.Context(), id)
+	writeCached(w, body, "BYPASS", err)
+}
+
+func (s *server) players(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	body, err := s.db.ListPlayers(r.Context(), id)
+	writeCached(w, body, "BYPASS", err)
+}
+
+func (s *server) gameMatches(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathInt(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	body, err := s.db.ListMatches(r.Context(), id)
+	writeCached(w, body, "BYPASS", err)
 }
 
 func (s *server) standings(w http.ResponseWriter, r *http.Request) {

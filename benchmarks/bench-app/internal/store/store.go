@@ -125,6 +125,59 @@ func (s *Store) TournamentMatches(ctx context.Context, tournamentID int, from, t
 		ORDER BY match_date`, tournamentID, from, to)
 }
 
+func (s *Store) ListGames(ctx context.Context) ([]byte, error) {
+	return s.queryJSON(ctx, `
+		SELECT game_id, game_name
+		FROM GAME
+		ORDER BY game_id`)
+}
+
+func (s *Store) ListSeasons(ctx context.Context, gameID int) ([]byte, error) {
+	return s.queryJSON(ctx, `
+		SELECT season_id, game_id, season_name, start_date, end_date
+		FROM SEASON
+		WHERE game_id = ?
+		ORDER BY season_id`, gameID)
+}
+
+func (s *Store) ListTournaments(ctx context.Context, gameID int) ([]byte, error) {
+	return s.queryJSON(ctx, `
+		SELECT tournament_id, game_id, season_id, tournament_name, tournament_type,
+		       location, start_date, end_date, prize_pool
+		FROM TOURNAMENT
+		WHERE game_id = ?
+		ORDER BY tournament_id`, gameID)
+}
+
+func (s *Store) ListTeams(ctx context.Context, gameID int) ([]byte, error) {
+	return s.queryJSON(ctx, `
+		SELECT team_id, game_id, organization_id, team_name, region
+		FROM TEAM
+		WHERE game_id = ?
+		ORDER BY team_id`, gameID)
+}
+
+func (s *Store) ListPlayers(ctx context.Context, gameID int) ([]byte, error) {
+	return s.queryJSON(ctx, `
+		SELECT p.player_id, p.username, p.first_name, p.last_name, p.country,
+		       pt.team_id, t.team_name, pt.player_role
+		FROM PLAYER p
+		JOIN PLAYER_TEAM pt ON pt.player_id = p.player_id AND pt.leave_date IS NULL
+		JOIN TEAM t ON t.team_id = pt.team_id
+		WHERE t.game_id = ?
+		ORDER BY t.team_id, p.player_id`, gameID)
+}
+
+func (s *Store) ListMatches(ctx context.Context, gameID int) ([]byte, error) {
+	return s.queryJSON(ctx, `
+		SELECT m.match_id, m.tournament_id, tr.tournament_name, m.match_date,
+		       m.match_round, m.best_of, m.status
+		FROM `+"`MATCH`"+` m
+		JOIN TOURNAMENT tr ON tr.tournament_id = m.tournament_id
+		WHERE tr.game_id = ?
+		ORDER BY m.match_date DESC, m.match_id DESC`, gameID)
+}
+
 type player struct {
 	id   int
 	team int

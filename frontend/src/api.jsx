@@ -21,6 +21,8 @@ export function useApi(path) {
   return state
 }
 
+// children must be a function: (data) => <JSX />
+// so we never evaluate data.* while loading/error.
 export function ApiState({ loading, error, data, children }) {
   if (loading) return <p role="status">Loading live database data…</p>
   if (error) {
@@ -34,5 +36,5 @@ export function ApiState({ loading, error, data, children }) {
   if (data == null || (Array.isArray(data) && data.length === 0)) {
     return <p>No records found for this ID.</p>
   }
-  return children
+  return typeof children === 'function' ? children(data) : children
 }

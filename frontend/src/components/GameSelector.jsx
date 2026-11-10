@@ -1,9 +1,12 @@
-
 export const games = [
-  { id: 'valorant', name: 'VALORANT' },
-  { id: 'r6', name: 'Rainbow Six Siege' },
-  { id: 'cs2', name: 'Counter-Strike 2' },
+  { id: 1, slug: 'valorant', name: 'VALORANT' },
+  { id: 2, slug: 'r6', name: 'Rainbow Six Siege' },
+  { id: 3, slug: 'cs2', name: 'Counter-Strike 2' },
 ]
+
+export function gameName(gameId) {
+  return games.find((game) => game.id === gameId)?.name ?? `Game ${gameId}`
+}
 
 export default function GameSelector({ selectedGame, onSelectGame }) {
   return (

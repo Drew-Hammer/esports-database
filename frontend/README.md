@@ -33,17 +33,16 @@ Open `http://localhost:5173`. Vite proxies `/api/*` to `http://127.0.0.1:8080`.
 
 | UI | Call |
 |---|---|
+| Browse home (by game) | `GET /games/{id}/tournaments`, `/teams`, `/players`, `/seasons`, `/matches` |
 | Match scoreboard | `GET /matches/{id}/scoreboard` |
 | Tournament standings | `GET /tournaments/{id}/standings` |
 | Player season averages | `GET /players/{id}/season/{sid}` |
 | Team recent form | `GET /teams/{id}/form` |
 | Tournament matches | `GET /tournaments/{id}/matches?from=&to=` |
 
-Nav links use seed ID `1` as a starting point. Change the URL IDs to other
-rows that exist in `sql/seed.sql`.
-
-The game selector is visual only — it does not filter API results. Use the
-correct IDs for each game’s records.
+The game selector switches `game_id` (1=VALORANT, 2=R6, 3=CS2). The Browse
+page lists every tournament, team, player, and match for that game; click
+through to the detail queries.
 
 ## Notes
 
