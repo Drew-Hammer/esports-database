@@ -1,78 +1,48 @@
-
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useState } from 'react'
-import NoGameData from '../components/NoGameData.jsx'
+import { useApi, ApiState } from '../api.jsx'
 
-export default function TournamentMatches({ selectedGame }) {
+export default function TournamentMatches({ selectedGameName }) {
   const { id } = useParams()
+  const [fromDate, setFromDate] = useState('2020-01-01')
+  const [toDate, setToDate] = useState('2035-01-01')
 
-  // Temporary example data until the API is ready
-  const tournament = {
-    name: 'VALORANT Mock Cup S1-1',
-    game: 'VALORANT',
-    startDate: 'Jan 31, 2026',
-    endDate: 'Feb 7, 2026',
-  }
+  // API uses an exclusive upper bound for `to`.
+  const path = `/tournaments/${id}/matches?from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}`
+  const { data, loading, error } = useApi(path)
+  const matches = data ?? []
 
-  const matches = [
-    { id: 1, date: '2026-02-07', team1: 'Quantum Guard', team2: 'Neon Giants', score1: 2, score2: 1, status: 'Completed' },
-    { id: 2, date: '2026-02-06', team1: 'Storm Legion', team2: 'Crimson Giants', score1: 2, score2: 0, status: 'Completed' },
-    { id: 3, date: '2026-02-05', team1: 'Quantum Guard', team2: 'Storm Legion', score1: 2, score2: 1, status: 'Completed' },
-    { id: 4, date: '2026-02-04', team1: 'Neon Giants', team2: 'Vertex Reapers', score1: 2, score2: 0, status: 'Completed' },
-    { id: 5, date: '2026-02-03', team1: 'Solar Dragons', team2: 'Arctic Legion', score1: 1, score2: 2, status: 'Completed' },
-    { id: 6, date: '2026-02-08', team1: 'Storm Foxes', team2: 'Crimson Giants', score1: null, score2: null, status: 'Upcoming' },
-  ]
-
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
-
-  if (selectedGame !== 'valorant') {
-    return <NoGameData selectedGame={selectedGame} />
-  }
-
-  const filteredMatches = matches.filter((match) => {
-    const afterStart = !fromDate || match.date >= fromDate
-    const beforeEnd = !toDate || match.date <= toDate
-    return afterStart && beforeEnd
-  })
-
-  const completedCount = matches.filter(
-    (match) => match.status === 'Completed'
+  const completedCount = matches.filter((match) =>
+    String(match.status).toUpperCase().includes('COMPLETE')
   ).length
-
-  const upcomingCount = matches.filter(
-    (match) => match.status === 'Upcoming'
-  ).length
+  const upcomingCount = matches.length - completedCount
 
   return (
     <div className="tournament-matches-page">
       <div className="page-header">
-        <p className="eyebrow">{tournament.game}</p>
+        <p className="eyebrow">{selectedGameName}</p>
         <h1>Tournament Matches</h1>
-        <p className="page-description">{tournament.name}</p>
+        <p className="page-description">Live database results</p>
         <p className="tournament-id">Tournament ID: {id}</p>
       </div>
 
       <div className="tournament-summary-grid">
         <div className="tournament-summary-card">
-          <p>Total Matches</p>
+          <p>Matches In Range</p>
           <h2>{matches.length}</h2>
         </div>
-
         <div className="tournament-summary-card">
           <p>Completed</p>
           <h2>{completedCount}</h2>
         </div>
-
         <div className="tournament-summary-card">
-          <p>Upcoming</p>
+          <p>Other</p>
           <h2>{upcomingCount}</h2>
         </div>
-
         <div className="tournament-summary-card">
-          <p>Tournament Dates</p>
+          <p>Date Filter</p>
           <span className="summary-date">
-            {tournament.startDate} - {tournament.endDate}
+            {fromDate} → {toDate}
           </span>
         </div>
       </div>
@@ -81,7 +51,7 @@ export default function TournamentMatches({ selectedGame }) {
 
       <div className="match-filter-card">
         <div className="filter-field">
-          <label htmlFor="from-date">From Date</label>
+          <label htmlFor="from-date">From Date (inclusive)</label>
           <input
             id="from-date"
             type="date"
@@ -89,9 +59,8 @@ export default function TournamentMatches({ selectedGame }) {
             onChange={(e) => setFromDate(e.target.value)}
           />
         </div>
-
         <div className="filter-field">
-          <label htmlFor="to-date">To Date</label>
+          <label htmlFor="to-date">To Date (exclusive)</label>
           <input
             id="to-date"
             type="date"
@@ -99,70 +68,64 @@ export default function TournamentMatches({ selectedGame }) {
             onChange={(e) => setToDate(e.target.value)}
           />
         </div>
-
         <button
           className="clear-filter-button"
           onClick={() => {
-            setFromDate('')
-            setToDate('')
+            setFromDate('2020-01-01')
+            setToDate('2035-01-01')
           }}
         >
-          Clear Filters
+          Reset Filters
         </button>
       </div>
 
-      <div className="standings-card">
-        <table className="standings-table">
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Team 1</th>
-              <th>Score</th>
-              <th>Team 2</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {filteredMatches.map((match) => (
-              <tr key={match.id}>
-                <td>{match.date}</td>
-                <td className="team-name">{match.team1}</td>
-                <td className="match-table-score">
-                  {match.status === 'Completed'
-                    ? `${match.score1} - ${match.score2}`
-                    : 'VS'}
-                </td>
-                <td className="team-name">{match.team2}</td>
-                <td>
-                  <span
-                    className={
-                      match.status === 'Completed'
-                        ? 'status-completed'
-                        : 'status-upcoming'
-                    }
-                  >
-                    {match.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-
-            {filteredMatches.length === 0 && (
+      <ApiState loading={loading} error={error} data={data}>
+        <div className="standings-card">
+          <table className="standings-table">
+            <thead>
               <tr>
-                <td colSpan="5" className="empty-matches">
-                  No matches found for the selected dates.
-                </td>
+                <th>Date</th>
+                <th>Match</th>
+                <th>Round</th>
+                <th>Best Of</th>
+                <th>Status</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <p className="mock-data-note">
-        Displaying mock tournament match data
-      </p>
+            </thead>
+            <tbody>
+              {matches.map((match) => (
+                <tr key={match.match_id}>
+                  <td>{String(match.match_date).slice(0, 10)}</td>
+                  <td className="team-name">
+                    <Link to={`/matches/${match.match_id}/scoreboard`}>
+                      #{match.match_id}
+                    </Link>
+                  </td>
+                  <td>{match.match_round}</td>
+                  <td>{match.best_of}</td>
+                  <td>
+                    <span
+                      className={
+                        String(match.status).toUpperCase().includes('COMPLETE')
+                          ? 'status-completed'
+                          : 'status-upcoming'
+                      }
+                    >
+                      {match.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {matches.length === 0 && (
+                <tr>
+                  <td colSpan="5" className="empty-matches">
+                    No matches found for the selected dates.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </ApiState>
     </div>
   )
 }
-
