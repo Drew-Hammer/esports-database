@@ -5,7 +5,6 @@ import TournamentStandings from './pages/TournamentStandings.jsx'
 import PlayerSeasonAverages from './pages/PlayerSeasonAverages.jsx'
 import TeamForm from './pages/TeamForm.jsx'
 import TournamentMatches from './pages/TournamentMatches.jsx'
-import SubmitMatch from './pages/SubmitMatch.jsx'
 import { useState } from 'react'
 import GameSelector from './components/GameSelector.jsx'
 
@@ -14,7 +13,7 @@ export default function App() {
   return (
     <>
       <nav style={{ padding: '1rem 1.5rem', borderBottom: '1px solid #ccc' }}>
-        <strong style={{ marginRight: '1.5rem' }}>Esports Demo</strong>
+        <strong style={{ marginRight: '1.5rem' }}>Esports </strong>
         <Link to="/">Home</Link>
         <Link to="/matches/1/scoreboard">Scoreboard</Link>
         <Link to="/tournaments/1/standings">Standings</Link>
