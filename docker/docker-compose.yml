@@ -114,7 +114,14 @@ services:
       REPLICAS: "mysql-replica-1 mysql-replica-2"
     volumes:
       - ./mysql/replica-setup.sh:/replica-setup.sh:ro
-    entrypoint: ["/bin/bash", "/replica-setup.sh"]
+    # Strip Windows CRLF if present, then run. Hosts checking out *.sh as CRLF
+    # otherwise fail with `$'\r': command not found` and ProxySQL never starts.
+    entrypoint:
+      [
+        "/bin/bash",
+        "-c",
+        "sed 's/\\r$//' /replica-setup.sh > /tmp/replica-setup.sh && exec /bin/bash /tmp/replica-setup.sh",
+      ]
     restart: "no"
     networks:
       - esports_net
