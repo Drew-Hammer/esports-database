@@ -1,0 +1,3 @@
+# Keep shell scripts LF so Windows checkouts don't break Linux containers.
+*.sh text eol=lf
+*.bash text eol=lf

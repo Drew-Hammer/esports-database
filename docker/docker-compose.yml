@@ -14,8 +14,19 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
       MYSQL_ROOT_HOST: "%"
+    # Command-line flags, not only primary.cnf. Docker Desktop for Windows
+    # bind-mounts conf.d as world-writable, and mysqld ignores those files,
+    # which leaves GTID_MODE=OFF and breaks replica-setup.
+    command:
+      - --server-id=1
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-expire-logs-seconds=604800
+      - --max-connections=500
     ports:
-      - "3306:3306"
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - ./mysql/primary.cnf:/etc/mysql/conf.d/primary.cnf:ro
       - ./mysql/init/01_repl_monitor.sql:/docker-entrypoint-initdb.d/01_repl_monitor.sql:ro
@@ -48,7 +59,15 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
       MYSQL_ROOT_HOST: "%"
-    command: ["--server-id=2"]
+    command:
+      - --server-id=2
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --skip-replica-start=ON
+      - --relay-log=relay-bin
+      - --max-connections=500
     volumes:
       - ./mysql/replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
       - mysql_replica_1_data:/var/lib/mysql
@@ -77,7 +96,15 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
       MYSQL_ROOT_HOST: "%"
-    command: ["--server-id=3"]
+    command:
+      - --server-id=3
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --skip-replica-start=ON
+      - --relay-log=relay-bin
+      - --max-connections=500
     volumes:
       - ./mysql/replica.cnf:/etc/mysql/conf.d/replica.cnf:ro
       - mysql_replica_2_data:/var/lib/mysql
@@ -114,14 +141,19 @@ services:
       REPLICAS: "mysql-replica-1 mysql-replica-2"
     volumes:
       - ./mysql/replica-setup.sh:/replica-setup.sh:ro
-    # Strip Windows CRLF if present, then run. Hosts checking out *.sh as CRLF
-    # otherwise fail with `$'\r': command not found` and ProxySQL never starts.
-    entrypoint:
-      [
-        "/bin/bash",
-        "-c",
-        "sed 's/\\r$//' /replica-setup.sh > /tmp/replica-setup.sh && exec /bin/bash /tmp/replica-setup.sh",
-      ]
+    # Strip Windows CRLF, then run. Keep this quote-simple — nested sed quotes
+    # have been mangled by some Windows Docker Compose builds.
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        echo "[replica-setup] host entrypoint starting"
+        if [ ! -f /replica-setup.sh ]; then
+          echo "[replica-setup] ERROR: /replica-setup.sh missing (bind mount failed?)" >&2
+          exit 1
+        fi
+        tr -d '\r' < /replica-setup.sh > /tmp/replica-setup.sh
+        exec /bin/bash /tmp/replica-setup.sh
     restart: "no"
     networks:
       - esports_net

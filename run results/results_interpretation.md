@@ -75,18 +75,25 @@ Reads (replicas, HG 20):
 
 | Threads | Reads/s | Avg (ms) | p95 (ms) |
 |--------:|--------:|---------:|---------:|
-| 64      | 141,700 | 4.16     | 12.75    |
-| 128     | 142,610 | 8.27     | 25.74    |
-| 192     | 139,845 | 12.62    | 40.37    |
+| 64      | 117,926 | 3.28     | 9.41     |
+| 128     | 136,084 | 5.47     | 16.83    |
+| 192     | 122,437 | 9.15     | 29.74    |
 
 Writes (writer, HG 10):
 
 | Threads | Writes/s | Avg (ms) | p95 (ms) |
 |--------:|---------:|---------:|---------:|
-| 32      | 4,060    | 31.50    | 38.25    |
-| 64      | 5,528    | 46.21    | 65.65    |
-| 96      | 6,864    | 55.87    | 78.60    |
+| 32      | 3,528    | 24.91    | 33.76    |
+| 64      | 4,641    | 39.54    | 58.03    |
+| 96      | 6,109    | 46.77    | 69.42    |
 
-At these sizes the stack clears the gates by a wide margin — reads ~**142k/s**
-(~14×) and writes ~**6.9k/s** (~6.9×) — with the clustered Redis cache absorbing
+Throughput does not follow the vCPU increase one-for-one. Reads peak at 128
+threads (~4.8× the short-term rate) and slip at 192 as the proxy, not the
+replica pool, starts to queue. Writes land between ~3.4× and ~3.6×: the larger
+writer cuts commit latency (about 25–47 ms versus 32–56 ms before), but the
+fsync on `COMMIT` still caps the gain. Average latency is lower at every step
+and still rises with thread count.
+
+At these sizes the stack clears the gates by a wide margin — reads ~**136k/s**
+(~13.6×) and writes ~**6.1k/s** (~6.1×) — with the clustered Redis cache absorbing
 hot reads on top.

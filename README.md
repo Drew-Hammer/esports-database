@@ -6,6 +6,8 @@ Docker is a laptop sandbox of that shape. Terraform sizes the same shape for AWS
 
 Design detail, SLOs, and request paths: [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
+Project write-up: [Overleaf](https://www.overleaf.com/project/6aa6f168d7623bd9e505a5e2).
+
 ## Prerequisites
 
 - Docker Desktop (or another Docker Engine with Compose)
@@ -91,7 +93,7 @@ npm run dev
 
 ## AWS (Terraform)
 
-The Terraform configs describe the same topology sized for the short-term and long-term SLOs. They have been `terraform validate`d; they have **not** been applied end-to-end in AWS for this project. Expect real cost: short-term is roughly $2–3 per hour while it exists. Destroy when finished. Do not apply `long-term/` for a class demo unless you accept the higher bill (`i_accept_long_term_cost = true`).
+The Terraform configs describe the same topology sized for the short-term and long-term SLOs. Expect real cost: short-term is roughly $2–3 per hour while it exists. Destroy when finished. Do not apply `long-term/` for a class demo unless you accept the higher bill (`i_accept_long_term_cost = true`).
 
 ```bash
 cd terraform/short-term
@@ -135,11 +137,3 @@ More detail: [`terraform/README.md`](terraform/README.md).
 | `benchmarks/sysbench/` | SQL load client |
 | `benchmarks/bench-app/` | Go harness + k6 |
 | `frontend/` | Optional demo UI |
-
-## Current project status
-
-Schema, seed, Docker sandbox, Terraform configs, Go harness, k6, and sysbench are implemented. The database uses deterministic mock data from `sql/generate_mock_data.py`; reads hit the tables directly (no views).
-
-GRID API access is still pending. If granted, GRID data may supplement or replace the synthetic dataset.
-
-Current work: validate relationships and queries, integrate components, and measure performance against the published targets. Terraform has been validated but not applied end-to-end in AWS.

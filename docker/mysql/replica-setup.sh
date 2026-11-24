@@ -15,7 +15,8 @@ mysql_q() {
 wait_mysql() {
   local host="$1"
   echo "[replica-setup] waiting for ${host}"
-  for _ in $(seq 1 90); do
+  # Windows Docker Desktop / first-boot seed can be slow — allow ~6 minutes.
+  for _ in $(seq 1 180); do
     if mysqladmin ping -h"${host}" -uroot -p"${ROOT_PASSWORD}" --protocol=TCP --silent 2>/dev/null; then
       return 0
     fi
@@ -28,13 +29,21 @@ wait_mysql() {
 wait_mysql "${PRIMARY_HOST}"
 
 echo "[replica-setup] waiting for primary schema"
-for _ in $(seq 1 90); do
+schema_ok=0
+for _ in $(seq 1 180); do
   if mysql_q "${PRIMARY_HOST}" -Nse "SELECT COUNT(*) FROM esports_db.GAME;" 2>/dev/null | grep -q '[1-9]'; then
+    schema_ok=1
     break
   fi
   sleep 2
 done
+if [[ "${schema_ok}" -ne 1 ]]; then
+  echo "[replica-setup] timed out waiting for esports_db.GAME on ${PRIMARY_HOST}" >&2
+  echo "[replica-setup] check: docker compose logs mysql-primary" >&2
+  exit 1
+fi
 mysql_q "${PRIMARY_HOST}" -Nse "SELECT COUNT(*) FROM esports_db.GAME;" >/dev/null
+echo "[replica-setup] primary schema ready"
 
 for host in ${REPLICAS}; do
   wait_mysql "${host}"
@@ -61,7 +70,7 @@ for host in ${REPLICAS}; do
 
   echo "[replica-setup] ${host} waiting for IO thread"
   ok=0
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 60); do
     if mysql_q "${host}" -e "SHOW REPLICA STATUS\G" 2>/dev/null | grep -q "Replica_IO_Running: Yes"; then
       ok=1
       break
@@ -75,6 +84,8 @@ for host in ${REPLICAS}; do
 
   if [[ "${ok}" -ne 1 ]]; then
     echo "[replica-setup] ${host} failed to start replication IO thread" >&2
+    echo "[replica-setup] full replica status follows:" >&2
+    mysql_q "${host}" -e "SHOW REPLICA STATUS\G" >&2 || true
     exit 1
   fi
 done
